@@ -229,28 +229,6 @@
       };
     }
 
-   function mapAlbumFromDb(row) {
-      return {
-        id: row.id,
-        studioId: row.studio_id,
-        title: row.title,
-        dateLocation: row.date_location || '',
-        welcomeText: row.welcome_text || '',
-        coverUrl: row.cover_url || '',
-        coverOverlay: row.cover_overlay ?? 40,
-        pinCode: row.pin_code || '',
-        showCategories: row.show_categories ?? true,
-        showFavoriteSummary: row.show_favorite_summary ?? true,
-        categories: Array.isArray(row.categories) ? row.categories : [],
-        favoriteBtnText: row.favorite_btn_text || 'รูปที่ถูกใจ',
-        downloadBtnText: row.download_btn_text || 'ดาวน์โหลดรูปนี้',
-        theme: row.theme || THEME_PRESETS.ivory,
-        photos: Array.isArray(row.photos) ? row.photos : [],
-        driveFolderId: row.drive_folder_id || '',
-        autoSyncDrive: row.auto_sync_drive ?? false
-      };
-    }
-
     function mapAlbumToDb(album) {
       return {
         id: album.id,
