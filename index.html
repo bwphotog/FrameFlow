@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FrameFlow — ระบบส่งงานภาพถ่ายออนไลน์ & สตูดิโอแกลเลอรี</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
@@ -76,6 +76,9 @@
     // ==========================================
     // 0. SUPABASE & GOOGLE DRIVE CONFIGURATION
     // ==========================================
+    // หมายเหตุความปลอดภัย:
+    // 1) ใช้เฉพาะ Publishable / Anon Key ฝั่งเบราว์เซอร์ และเปิด RLS บนทุกตารางใน Supabase
+    // 2) ใน Google Cloud Console ให้จำกัด HTTP referrers ของ API Key เฉพาะโดเมนจริงของคุณ
     const SUPABASE_URL = 'https://znzfhroijgodkewwgzdw.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_oNfgteoQ9XlQW7plckVDjA_G5LWCZZd';
     const GOOGLE_DRIVE_API_KEY = 'AIzaSyAtCoPAMIzE_kS_dG2fWdno-H8AB-Twe1E';
@@ -96,6 +99,7 @@
     const STORAGE_KEY = 'lumina_gallery_platform_v3';
     const MAX_BATCH_DOWNLOAD = 15;
     const DEMO_ALBUM_ID = 'alb-demo-wedding-01';
+    const FALLBACK_COVER_URL = 'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1800&q=85';
 
     const PRICING_PLANS = [
       {
@@ -266,6 +270,33 @@
       midnight: { name: 'Midnight Luxury (ดาร์กแกลเลอรี)', bgColor: '#121110', surfaceColor: '#1c1a18', textColor: '#f5f5f4', accentColor: '#c8a97e' }
     };
 
+    // ==========================================
+    // SECURITY HELPERS (XSS & URL GUARD)
+    // ==========================================
+    function isSafeMediaUrl(url) {
+      if (typeof url !== 'string') return false;
+      const trimmed = url.trim();
+      if (!trimmed) return false;
+      if (/^https:\/\//i.test(trimmed)) return true;
+      if (/^http:\/\//i.test(trimmed) && window.location.protocol !== 'https:') return true;
+      if (/^data:image\/(jpeg|jpg|png|webp);base64,[a-zA-Z0-9+/=]+$/i.test(trimmed)) return true;
+      return false;
+    }
+
+    function sanitizeMediaUrl(url, fallback = '') {
+      if (isSafeMediaUrl(url)) return url.trim();
+      if (fallback && isSafeMediaUrl(fallback)) return fallback.trim();
+      return FALLBACK_COVER_URL;
+    }
+
+    function isValidHexColor(val) {
+      return typeof val === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(val.trim());
+    }
+
+    function sanitizeHexColor(val, fallback) {
+      return isValidHexColor(val) ? val.trim() : fallback;
+    }
+
     function getSiteConfig() {
       return { ...DEFAULT_SITE_CONFIG, ...(state.siteConfig || {}) };
     }
@@ -352,7 +383,7 @@
         bio: row.bio || '',
         email: row.email,
         provider: row.provider || 'email',
-        accentColor: row.accent_color || '#8c6d46',
+        accentColor: sanitizeHexColor(row.accent_color, '#8c6d46'),
         contactLine: row.contact_line || '',
         contactIg: row.contact_ig || '',
         contactPhone: row.contact_phone || '',
@@ -368,8 +399,8 @@
         title: row.title,
         dateLocation: row.date_location || '',
         welcomeText: row.welcome_text || '',
-        coverUrl: row.cover_url || '',
-        coverOverlay: row.cover_overlay ?? 40,
+        coverUrl: sanitizeMediaUrl(row.cover_url, FALLBACK_COVER_URL),
+        coverOverlay: Number(row.cover_overlay ?? 40),
         pinCode: row.pin_code || '',
         showCategories: row.show_categories ?? true,
         showFavoriteSummary: row.show_favorite_summary ?? true,
@@ -926,10 +957,13 @@
     }
 
     function buildShareUrl(albumId, photoId = null) {
-      const base = window.location.href.split('?')[0].split('#')[0];
-      const url = new URL(base.startsWith('http') ? base : 'https://gallery.luminastudio.app/');
-      url.searchParams.set('album', albumId);
-      if (photoId) url.searchParams.set('photo', photoId);
+      const origin = window.location.origin && window.location.origin !== 'null'
+        ? window.location.origin
+        : 'https://gallery.luminastudio.app';
+      const pathname = window.location.pathname || '/';
+      const url = new URL(`${origin}${pathname}`);
+      if (albumId) url.searchParams.set('album', String(albumId));
+      if (photoId) url.searchParams.set('photo', String(photoId));
       return url.toString();
     }
 
@@ -960,7 +994,7 @@
       const nextIdx = (index + 1) % photos.length;
       const prevIdx = (index - 1 + photos.length) % photos.length;
       [photos[nextIdx], photos[prevIdx]].forEach(p => {
-        if (p && p.url && !preloadedImageCache.has(p.url)) {
+        if (p && isSafeMediaUrl(p.url) && !preloadedImageCache.has(p.url)) {
           const img = new Image();
           img.src = p.url;
           preloadedImageCache.add(p.url);
@@ -1028,13 +1062,13 @@
       const root = document.documentElement;
       const darkMode = isDarkSurfaceMode();
       const studio = getCurrentStudio() || getAlbumStudio(album);
-      const accent = studio ? studio.accentColor : '#8c6d46';
+      const accent = sanitizeHexColor(studio ? studio.accentColor : '#8c6d46', '#8c6d46');
 
       if (state.activeView === 'gallery' || state.activeView === 'demo') {
-        root.style.setProperty('--bg-color', t.bgColor);
-        root.style.setProperty('--surface-color', t.surfaceColor);
-        root.style.setProperty('--text-color', t.textColor);
-        root.style.setProperty('--accent-color', t.accentColor);
+        root.style.setProperty('--bg-color', sanitizeHexColor(t.bgColor, '#faf9f6'));
+        root.style.setProperty('--surface-color', sanitizeHexColor(t.surfaceColor, '#ffffff'));
+        root.style.setProperty('--text-color', sanitizeHexColor(t.textColor, '#1c1917'));
+        root.style.setProperty('--accent-color', sanitizeHexColor(t.accentColor, '#8c6d46'));
         root.style.setProperty('--border-color', 'rgba(120, 113, 108, 0.22)');
       } else if (darkMode) {
         root.style.setProperty('--bg-color', '#121110');
@@ -1107,6 +1141,10 @@
     }
 
     async function triggerSingleFileDownload(photo, index = 0) {
+      if (!photo || !isSafeMediaUrl(photo.url)) {
+        showToast('ลิงก์ไฟล์ภาพไม่ปลอดภัยหรือไม่ถูกต้อง', 'error');
+        return;
+      }
       const safeName = (photo.caption || photo.id || `photo-${index + 1}`)
         .replace(/[^\u0E00-\u0E7Fa-zA-Z0-9_-]/g, '_')
         .slice(0, 50);
@@ -1141,6 +1179,7 @@
       const a = document.createElement('a');
       a.href = photo.url;
       a.target = '_blank';
+      a.rel = 'noopener noreferrer';
       a.download = filename;
       document.body.appendChild(a);
       a.click();
@@ -1196,6 +1235,10 @@
     }
 
     function downloadPhoto(url, filename = 'photo.jpg') {
+      if (!isSafeMediaUrl(url)) {
+        showToast('ลิงก์รูปภาพไม่ถูกต้อง', 'error');
+        return;
+      }
       triggerSingleFileDownload({ url, id: filename, caption: filename.replace(/\.jpg$/i, '') }, 0);
       showToast('กำลังดาวน์โหลดไฟล์ JPG...');
     }
@@ -1264,15 +1307,18 @@
       const captionEl = document.getElementById('slideshow-caption-box');
       if (!imgEl) return false;
 
+      const safeUrl = sanitizeMediaUrl(current.url, FALLBACK_COVER_URL);
+      const safeFallback = isSafeMediaUrl(current.fallbackUrl) ? current.fallbackUrl : '';
+
       preloadAdjacentSlides(photos, ui.slideshowIndex);
       imgEl.style.opacity = '0.15';
 
       setTimeout(() => {
-        imgEl.onerror = current.fallbackUrl
-          ? function() { this.onerror = null; this.src = current.fallbackUrl; }
+        imgEl.onerror = safeFallback
+          ? function() { this.onerror = null; this.src = safeFallback; }
           : null;
         imgEl.onload = function() { requestAnimationFrame(() => { imgEl.style.opacity = '1'; }); };
-        imgEl.src = current.url;
+        imgEl.src = safeUrl;
         imgEl.alt = current.caption || '';
         if (imgEl.complete) imgEl.style.opacity = '1';
       }, 110);
@@ -1440,9 +1486,10 @@
 
     async function handleGoogleLoginClick() {
       if (sb) {
+        const redirectTo = `${window.location.origin}${window.location.pathname || '/'}`;
         const { error } = await sb.auth.signInWithOAuth({
           provider: 'google',
-          options: { redirectTo: window.location.href.split('?')[0].split('#')[0] }
+          options: { redirectTo }
         });
         if (error) showToast(error.message, 'error');
         return;
@@ -1465,7 +1512,7 @@
     async function completeGoogleOnboarding(e) {
       e.preventDefault();
       const studioName = e.target.studioName.value.trim();
-      const accentColor = e.target.accentColor.value;
+      const accentColor = sanitizeHexColor(e.target.accentColor.value, '#8c6d46');
       if (!studioName || !ui.googleOnboardingUser) return;
 
       const newStudio = {
@@ -1478,7 +1525,7 @@
         password: '',
         provider: 'google',
         avatar: '',
-        accentColor: accentColor || '#8c6d46',
+        accentColor: accentColor,
         contactLine: '',
         contactIg: '',
         contactPhone: '',
@@ -1624,7 +1671,15 @@
     // Editor mutations
     function updateAlbumField(field, value, skipRender = false) {
       const album = getActiveAlbum();
-      album[field] = value;
+      if (field === 'coverUrl') {
+        if (!isSafeMediaUrl(value)) {
+          showToast('รองรับเฉพาะลิงก์รูปภาพ https:// หรือไฟล์ JPG ที่อัปโหลดเท่านั้นครับ', 'error');
+          return;
+        }
+        album.coverUrl = value.trim();
+      } else {
+        album[field] = value;
+      }
       if (field === 'showCategories' && !value) ui.selectedCategory = 'ALL';
       if (field === 'showFavoriteSummary' && value) ui.favBannerDismissed = false;
       saveState();
@@ -1634,7 +1689,11 @@
 
     function updateAlbumTheme(field, value) {
       const album = getActiveAlbum();
-      album.theme[field] = value;
+      if (['bgColor', 'surfaceColor', 'textColor', 'accentColor'].includes(field)) {
+        album.theme[field] = sanitizeHexColor(value, THEME_PRESETS.ivory[field]);
+      } else {
+        album.theme[field] = value;
+      }
       album.theme.preset = 'custom';
       if (field === 'desktopCols') ui.liveDesktopCols = null;
       if (field === 'mobileCols') ui.liveMobileCols = null;
@@ -1958,7 +2017,7 @@
       studio.customSiteTitle = f.customSiteTitle ? f.customSiteTitle.value.trim() : '';
       studio.tagline = f.tagline.value.trim();
       studio.bio = f.bio ? f.bio.value.trim() : (studio.bio || '');
-      studio.accentColor = f.accentColor.value;
+      studio.accentColor = sanitizeHexColor(f.accentColor.value, '#8c6d46');
       studio.contactLine = f.contactLine.value.trim();
       studio.contactIg = f.contactIg.value.trim();
       studio.contactPhone = f.contactPhone.value.trim();
@@ -2074,6 +2133,7 @@
       const studio = getAlbumStudio(demoAlbum);
       const cfg = getSiteConfig();
       const showBio = Boolean(cfg.showCreatorBio);
+      const safeCover = sanitizeMediaUrl(demoAlbum.coverUrl, FALLBACK_COVER_URL);
 
       return `
         <section class="relative overflow-hidden border-b" style="border-color: var(--border-color);">
@@ -2106,7 +2166,7 @@
             <div class="lg:col-span-5 min-w-0">
               <div onclick="openDemoGallery()" class="group cursor-pointer rounded-3xl overflow-hidden border shadow-xl transition hover:-translate-y-1" style="background-color: var(--surface-color); border-color: var(--border-color);">
                 <div class="relative aspect-[4/3] overflow-hidden">
-                  <img src="${escapeHtml(demoAlbum.coverUrl)}" alt="${escapeHtml(demoAlbum.title)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
+                  <img src="${escapeHtml(safeCover)}" alt="${escapeHtml(demoAlbum.title)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
                   <div class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent"></div>
                   <div class="absolute top-3 left-3 px-3 py-1 rounded-full bg-white/90 text-stone-900 text-xs font-semibold">
                     LIVE DEMO ALBUM
@@ -2220,7 +2280,7 @@
                   </ul>
                 </div>
 
-                <button onclick="openPlanUpgrade('${plan.id}')" class="w-full py-3 rounded-xl text-sm font-medium transition ${plan.featured ? 'text-white shadow-md hover:opacity-95' : 'border hover:bg-stone-500/10'}" style="${plan.featured ? 'background-color: var(--accent-color);' : 'border-color: var(--border-color);'}">
+                <button onclick="openPlanUpgrade('${escapeHtml(plan.id)}')" class="w-full py-3 rounded-xl text-sm font-medium transition ${plan.featured ? 'text-white shadow-md hover:opacity-95' : 'border hover:bg-stone-500/10'}" style="${plan.featured ? 'background-color: var(--accent-color);' : 'border-color: var(--border-color);'}">
                   ${escapeHtml(plan.ctaText)}
                 </button>
               </div>
@@ -2268,6 +2328,7 @@
       const photos = getFilteredSortedPhotos(album);
       const likedCount = album.photos.filter(p => p.liked).length;
       const showFavSummaryBar = (album.showFavoriteSummary !== false) && likedCount > 0 && !ui.favBannerDismissed;
+      const safeCover = sanitizeMediaUrl(album.coverUrl, FALLBACK_COVER_URL);
 
       const deskCols = getEffectiveDesktopCols(album);
       const mobCols = getEffectiveMobileCols(album);
@@ -2286,7 +2347,7 @@
         ` : ''}
 
         <section class="relative w-full h-[58vh] sm:h-[68vh] min-h-[380px] max-h-[720px] overflow-hidden flex items-end">
-          <img src="${escapeHtml(album.coverUrl)}" alt="${escapeHtml(album.title)}" class="absolute inset-0 w-full h-full object-cover object-center" />
+          <img src="${escapeHtml(safeCover)}" alt="${escapeHtml(album.title)}" class="absolute inset-0 w-full h-full object-cover object-center" />
           <div class="absolute inset-0" style="background: linear-gradient(to top, rgba(0,0,0,${(album.coverOverlay || 40) / 100 + 0.25}) 0%, rgba(0,0,0,${(album.coverOverlay || 40) / 100}) 55%, rgba(0,0,0,0.18) 100%);"></div>
           
           <div class="relative z-10 max-w-7xl mx-auto w-full px-5 sm:px-8 pb-10 sm:pb-14 text-white min-w-0">
@@ -2442,18 +2503,18 @@
             <div class="masonry-grid" style="--desk-cols: ${deskCols}; --mob-cols: ${mobCols};">
               ${photos.map((photo) => {
                 const isSelected = ui.selectedPhotoIds.includes(photo.id);
+                const safePhotoUrl = sanitizeMediaUrl(photo.url, FALLBACK_COVER_URL);
                 return `
-                  <div onclick="handlePhotoCardClick('${escapeHtml(photo.id)}')" class="masonry-item group relative ${isCompactGrid ? 'rounded-xl' : 'rounded-2xl'} overflow-hidden cursor-pointer shadow-sm hover:shadow-xl transition-all duration-300 border ${isSelected ? 'ring-4 ring-offset-2' : ''}" style="background-color: var(--surface-color); border-color: var(--border-color); ${isSelected ? '--tw-ring-color: var(--accent-color);' : ''}">
+                  <div data-photo-id="${escapeHtml(photo.id)}" class="photo-card-item masonry-item group relative ${isCompactGrid ? 'rounded-xl' : 'rounded-2xl'} overflow-hidden cursor-pointer shadow-sm hover:shadow-xl transition-all duration-300 border ${isSelected ? 'ring-4 ring-offset-2' : ''}" style="background-color: var(--surface-color); border-color: var(--border-color); ${isSelected ? '--tw-ring-color: var(--accent-color);' : ''}">
                     <img
-                      src="${escapeHtml(photo.url)}"
-                      onerror="${photo.fallbackUrl ? `this.onerror=null;this.src='${escapeHtml(photo.fallbackUrl)}';` : ''}"
+                      src="${escapeHtml(safePhotoUrl)}"
                       alt="${escapeHtml(photo.caption)}"
                       loading="lazy"
                       class="w-full h-auto block object-cover group-hover:scale-[1.02] transition-transform duration-500 ${isSelected ? 'opacity-90' : ''}"
                     />
 
                     ${ui.selectMode ? `
-                      <button onclick="togglePhotoSelection('${escapeHtml(photo.id)}', event)" class="absolute top-2 left-2 z-20 ${isCompactGrid ? 'w-6 h-6 text-[10px]' : 'w-8 h-8 text-xs'} rounded-full flex items-center justify-center font-bold shadow-md transition ${isSelected ? 'text-white scale-105' : 'bg-white/90 text-stone-700 border border-stone-300'}" style="${isSelected ? 'background-color: var(--accent-color);' : ''}">
+                      <button data-select-photo-id="${escapeHtml(photo.id)}" class="photo-select-btn absolute top-2 left-2 z-20 ${isCompactGrid ? 'w-6 h-6 text-[10px]' : 'w-8 h-8 text-xs'} rounded-full flex items-center justify-center font-bold shadow-md transition ${isSelected ? 'text-white scale-105' : 'bg-white/90 text-stone-700 border border-stone-300'}" style="${isSelected ? 'background-color: var(--accent-color);' : ''}">
                         ${isSelected ? `✓` : ''}
                       </button>
                     ` : ''}
@@ -2462,11 +2523,11 @@
 
                     <div class="absolute ${isCompactGrid ? 'top-1.5 right-1.5 gap-1' : 'top-2.5 right-2.5 gap-1.5'} flex items-center z-10">
                       ${!isCompactGrid ? `
-                        <button onclick="openPhotoQrDirectly('${escapeHtml(photo.id)}', event)" title="สร้าง QR Code เฉพาะรูปนี้" class="w-8 h-8 rounded-full bg-black/45 backdrop-blur-md text-white flex items-center justify-center hover:bg-black/70 transition">
+                        <button data-qr-photo-id="${escapeHtml(photo.id)}" title="สร้าง QR Code เฉพาะรูปนี้" class="photo-qr-btn w-8 h-8 rounded-full bg-black/45 backdrop-blur-md text-white flex items-center justify-center hover:bg-black/70 transition">
                           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 3h7v7H3V3zm11 0h7v7h-7V3zM3 14h7v7H3v-7zm11 3h3v4h-3v-4zm4-3h3v7h-3v-7z"/></svg>
                         </button>
                       ` : ''}
-                      <button onclick="toggleLike('${escapeHtml(photo.id)}', event)" title="กดถูกใจ" class="${isCompactGrid ? 'w-6 h-6' : 'w-8 h-8'} rounded-full backdrop-blur-md flex items-center justify-center transition ${photo.liked ? 'bg-rose-500 text-white shadow-md' : 'bg-black/45 text-white hover:bg-black/70'}">
+                      <button data-like-photo-id="${escapeHtml(photo.id)}" title="กดถูกใจ" class="photo-like-btn ${isCompactGrid ? 'w-6 h-6' : 'w-8 h-8'} rounded-full backdrop-blur-md flex items-center justify-center transition ${photo.liked ? 'bg-rose-500 text-white shadow-md' : 'bg-black/45 text-white hover:bg-black/70'}">
                         <span class="${isCompactGrid ? 'text-xs' : 'text-sm'}">${photo.liked ? '♥' : '♡'}</span>
                       </button>
                     </div>
@@ -2519,6 +2580,8 @@
       const photo = photos[idx] || album.photos.find(p => p.id === ui.lightboxPhotoId);
       if (!photo) return '';
 
+      const safePhotoUrl = sanitizeMediaUrl(photo.url, FALLBACK_COVER_URL);
+
       return `
         <div
           id="lightbox-overlay"
@@ -2537,14 +2600,14 @@
             </div>
 
             <div class="flex items-center gap-2 shrink-0">
-              <button onclick="startSlideshow('${escapeHtml(photo.id)}')" title="เปิดโหมดสไลด์พรีวิว" class="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/10 hover:bg-white/20 text-xs font-medium whitespace-nowrap transition">
+              <button id="lb-slideshow-btn" title="เปิดโหมดสไลด์พรีวิว" class="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/10 hover:bg-white/20 text-xs font-medium whitespace-nowrap transition">
                 <svg class="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                 <span>สไลด์โชว์</span>
               </button>
-              <button onclick="toggleLike('${escapeHtml(photo.id)}')" class="w-10 h-10 rounded-full flex items-center justify-center transition ${photo.liked ? 'bg-rose-500 text-white' : 'bg-white/10 hover:bg-white/20 text-white'}">
+              <button id="lb-like-btn" class="w-10 h-10 rounded-full flex items-center justify-center transition ${photo.liked ? 'bg-rose-500 text-white' : 'bg-white/10 hover:bg-white/20 text-white'}">
                 <span class="text-base">${photo.liked ? '♥' : '♡'}</span>
               </button>
-              <button onclick="downloadPhoto('${escapeHtml(photo.url)}', '${escapeHtml(photo.id)}.jpg')" class="px-3.5 py-2 rounded-full bg-white text-stone-900 text-xs font-medium whitespace-nowrap flex items-center gap-1.5 hover:bg-stone-200 transition">
+              <button id="lb-download-btn" class="px-3.5 py-2 rounded-full bg-white text-stone-900 text-xs font-medium whitespace-nowrap flex items-center gap-1.5 hover:bg-stone-200 transition">
                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
                 <span class="hidden sm:inline">${escapeHtml(album.downloadBtnText || 'ดาวน์โหลด')}</span>
               </button>
@@ -2555,8 +2618,7 @@
           <div class="relative flex-1 flex items-center justify-center px-3 sm:px-14 overflow-hidden">
             <button onclick="navigateLightbox(-1)" class="absolute left-3 sm:left-6 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white/15 hover:bg-white/30 backdrop-blur-md flex items-center justify-center text-xl transition">‹</button>
             <img
-              src="${escapeHtml(photo.url)}"
-              onerror="${photo.fallbackUrl ? `this.onerror=null;this.src='${escapeHtml(photo.fallbackUrl)}';` : ''}"
+              src="${escapeHtml(safePhotoUrl)}"
               alt="${escapeHtml(photo.caption)}"
               class="max-h-[78vh] max-w-full object-contain rounded-lg shadow-2xl transition-all duration-300"
             />
@@ -2606,6 +2668,8 @@
       const current = photos[ui.slideshowIndex] || photos[0];
       if (!current) return '';
 
+      const safeCurrentUrl = sanitizeMediaUrl(current.url, FALLBACK_COVER_URL);
+
       return `
         <div
           id="slideshow-modal-root"
@@ -2640,8 +2704,7 @@
             <div class="text-center max-w-full">
               <img
                 id="slideshow-img-stage"
-                src="${escapeHtml(current.url)}"
-                onerror="${current.fallbackUrl ? `this.onerror=null;this.src='${escapeHtml(current.fallbackUrl)}';` : ''}"
+                src="${escapeHtml(safeCurrentUrl)}"
                 alt="${escapeHtml(current.caption)}"
                 style="opacity: 1;"
                 class="max-h-[75vh] max-w-full mx-auto object-contain rounded-xl shadow-2xl"
@@ -2751,12 +2814,13 @@
 
           <h2 class="text-lg font-semibold mb-4">อัลบั้มส่งงานของสตูดิโอ (${myAlbums.length})</h2>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            ${myAlbums.map(alb => {
+            ${myAlbums.map((alb, aIdx) => {
               const isSample = isSampleOrDemoAlbum(alb);
+              const safeCover = sanitizeMediaUrl(alb.coverUrl, FALLBACK_COVER_URL);
               return `
-                <div class="rounded-2xl overflow-hidden border shadow-sm hover:shadow-md transition flex flex-col min-w-0" style="background-color: var(--surface-color); border-color: var(--border-color);">
+                <div data-album-idx="${aIdx}" class="dashboard-album-card rounded-2xl overflow-hidden border shadow-sm hover:shadow-md transition flex flex-col min-w-0" style="background-color: var(--surface-color); border-color: var(--border-color);">
                   <div class="relative h-44 bg-stone-800">
-                    <img src="${escapeHtml(alb.coverUrl)}" alt="${escapeHtml(alb.title)}" class="w-full h-full object-cover" />
+                    <img src="${escapeHtml(safeCover)}" alt="${escapeHtml(alb.title)}" class="w-full h-full object-cover" />
                     <div class="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md text-white text-[11px]">
                       ${alb.photos.length} รูป
                     </div>
@@ -2776,13 +2840,13 @@
                       <p class="text-xs opacity-65 mt-1 truncate">${escapeHtml(alb.dateLocation)}</p>
                     </div>
                     <div class="mt-5 pt-4 border-t flex items-center justify-between gap-2" style="border-color: var(--border-color);">
-                      <button onclick="state.activeAlbumId='${escapeHtml(alb.id)}'; state.activeView='editor'; render();" class="flex-1 py-2 rounded-xl text-white text-xs font-medium whitespace-nowrap text-center shadow-sm hover:opacity-90 transition" style="background-color: var(--accent-color);">
+                      <button data-action="edit" class="dash-alb-btn flex-1 py-2 rounded-xl text-white text-xs font-medium whitespace-nowrap text-center shadow-sm hover:opacity-90 transition" style="background-color: var(--accent-color);">
                         จัดการ & เพิ่มรูป
                       </button>
-                      <button onclick="state.activeAlbumId='${escapeHtml(alb.id)}'; state.activeView='gallery'; render();" class="px-3 py-2 rounded-xl border text-xs font-medium whitespace-nowrap hover:bg-stone-500/10 transition" style="border-color: var(--border-color);">
+                      <button data-action="view" class="dash-alb-btn px-3 py-2 rounded-xl border text-xs font-medium whitespace-nowrap hover:bg-stone-500/10 transition" style="border-color: var(--border-color);">
                         ดูหน้าลูกค้า
                       </button>
-                      <button onclick="deleteAlbum('${escapeHtml(alb.id)}')" title="ลบอัลบั้ม" class="p-2 rounded-xl opacity-65 hover:text-red-500 hover:bg-red-500/10 transition shrink-0">
+                      <button data-action="delete" title="ลบอัลบั้ม" class="dash-alb-btn p-2 rounded-xl opacity-65 hover:text-red-500 hover:bg-red-500/10 transition shrink-0">
                         🗑
                       </button>
                     </div>
@@ -2800,6 +2864,7 @@
       if (!album) return '';
       const t = album.theme || THEME_PRESETS.ivory;
       const mappedCount = Object.values(album.categoryFolders || {}).filter(Boolean).length;
+      const safeCover = sanitizeMediaUrl(album.coverUrl, FALLBACK_COVER_URL);
 
       return `
         <div class="max-w-7xl mx-auto px-4 sm:px-6 py-6">
@@ -2880,7 +2945,7 @@
                   <div class="pt-2 border-t" style="border-color: var(--border-color);">
                     <label class="block text-xs font-semibold opacity-80 mb-1.5">รูปภาพหน้าปก (ลิงก์รูป JPG หรืออัปโหลดไฟล์ .JPG)</label>
                     <div class="flex flex-col sm:flex-row gap-2">
-                      <input type="text" value="${escapeHtml(album.coverUrl)}" onchange="updateAlbumField('coverUrl', this.value)" class="flex-1 px-3.5 py-2 rounded-xl border text-xs" style="background-color: var(--bg-color); border-color: var(--border-color);" placeholder="https://..." />
+                      <input type="text" value="${escapeHtml(safeCover)}" onchange="updateAlbumField('coverUrl', this.value)" class="flex-1 px-3.5 py-2 rounded-xl border text-xs" style="background-color: var(--bg-color); border-color: var(--border-color);" placeholder="https://..." />
                       <label class="px-4 py-2 rounded-xl text-white text-xs font-medium cursor-pointer text-center hover:opacity-90 shrink-0" style="background-color: var(--accent-color);">
                         อัปโหลดหน้าปก (.JPG)
                         <input type="file" accept=".jpg,.jpeg,image/jpeg" onchange="handleLocalImageUpload(event, 'cover')" class="hidden" />
@@ -2915,7 +2980,7 @@
                     </div>
                     <div class="flex flex-wrap gap-1.5">
                       ${Object.entries(ui.categoryPresets).map(([key, p]) => `
-                        <button type="button" onclick="applyCategoryPreset('${key}', 'append')" class="px-3 py-1.5 rounded-full border text-xs font-medium hover:opacity-90 transition" style="background-color: var(--surface-color); border-color: var(--border-color);">
+                        <button type="button" onclick="applyCategoryPreset('${escapeHtml(key)}', 'append')" class="px-3 py-1.5 rounded-full border text-xs font-medium hover:opacity-90 transition" style="background-color: var(--surface-color); border-color: var(--border-color);">
                           + ${escapeHtml(p.label)}
                         </button>
                       `).join('')}
@@ -3093,7 +3158,7 @@
                         <div class="grid grid-cols-4 sm:grid-cols-6 gap-2">
                           ${ui.drivePreviewList.map(item => `
                             <div class="aspect-square rounded-lg overflow-hidden border" style="border-color: var(--border-color);">
-                              <img src="${escapeHtml(item.url)}" onerror="this.onerror=null;this.src='${escapeHtml(item.fallbackUrl)}';" class="w-full h-full object-cover" />
+                              <img src="${escapeHtml(sanitizeMediaUrl(item.url, FALLBACK_COVER_URL))}" class="w-full h-full object-cover" />
                             </div>
                           `).join('')}
                         </div>
@@ -3102,18 +3167,21 @@
                   </div>
 
                   <div class="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
-                    ${album.photos.map(p => `
-                      <div class="flex items-center gap-3 p-2.5 rounded-2xl border" style="background-color: var(--bg-color); border-color: var(--border-color);">
-                        <img src="${escapeHtml(p.url)}" onerror="${p.fallbackUrl ? `this.onerror=null;this.src='${escapeHtml(p.fallbackUrl)}';` : ''}" class="w-14 h-14 rounded-xl object-cover shrink-0" />
-                        <div class="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <input type="text" value="${escapeHtml(p.caption)}" placeholder="คำบรรยายภาพ" onchange="updatePhotoField('${escapeHtml(p.id)}', 'caption', this.value)" class="px-2.5 py-1.5 rounded-lg border text-xs" style="background-color: var(--surface-color); border-color: var(--border-color);" />
-                          <select onchange="updatePhotoField('${escapeHtml(p.id)}', 'category', this.value)" class="px-2.5 py-1.5 rounded-lg border text-xs" style="background-color: var(--surface-color); border-color: var(--border-color);">
-                            ${album.categories.map(c => `<option value="${escapeHtml(c)}" ${p.category === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
-                          </select>
+                    ${album.photos.map((p, pIdx) => {
+                      const safePUrl = sanitizeMediaUrl(p.url, FALLBACK_COVER_URL);
+                      return `
+                        <div data-edit-photo-idx="${pIdx}" class="editor-photo-row flex items-center gap-3 p-2.5 rounded-2xl border" style="background-color: var(--bg-color); border-color: var(--border-color);">
+                          <img src="${escapeHtml(safePUrl)}" class="w-14 h-14 rounded-xl object-cover shrink-0" />
+                          <div class="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <input type="text" value="${escapeHtml(p.caption)}" placeholder="คำบรรยายภาพ" class="edit-photo-caption px-2.5 py-1.5 rounded-lg border text-xs" style="background-color: var(--surface-color); border-color: var(--border-color);" />
+                            <select class="edit-photo-category px-2.5 py-1.5 rounded-lg border text-xs" style="background-color: var(--surface-color); border-color: var(--border-color);">
+                              ${album.categories.map(c => `<option value="${escapeHtml(c)}" ${p.category === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+                            </select>
+                          </div>
+                          <button type="button" class="edit-photo-delete p-2 opacity-65 hover:text-red-500 text-xs shrink-0">ลบ</button>
                         </div>
-                        <button onclick="deletePhoto('${escapeHtml(p.id)}')" class="p-2 opacity-65 hover:text-red-500 text-xs shrink-0">ลบ</button>
-                      </div>
-                    `).join('')}
+                      `;
+                    }).join('')}
                   </div>
                 ` : ''}
 
@@ -3122,9 +3190,9 @@
                     <label class="block text-xs font-semibold opacity-80 mb-2">โทนสีสำเร็จรูป (Presets)</label>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       ${Object.entries(THEME_PRESETS).map(([key, p]) => `
-                        <button onclick="applyPresetTheme('${key}')" class="p-3 rounded-2xl border text-left flex items-center gap-3 min-w-0 transition ${t.preset === key ? 'ring-1' : 'hover:bg-stone-500/10'}" style="background-color: var(--bg-color); border-color: ${t.preset === key ? 'var(--accent-color)' : 'var(--border-color)'};">
+                        <button onclick="applyPresetTheme('${escapeHtml(key)}')" class="p-3 rounded-2xl border text-left flex items-center gap-3 min-w-0 transition ${t.preset === key ? 'ring-1' : 'hover:bg-stone-500/10'}" style="background-color: var(--bg-color); border-color: ${t.preset === key ? 'var(--accent-color)' : 'var(--border-color)'};">
                           <span class="w-7 h-7 rounded-full border shrink-0" style="background-color: ${p.bgColor}; border-color: ${p.accentColor};"></span>
-                          <span class="text-xs font-medium truncate">${p.name}</span>
+                          <span class="text-xs font-medium truncate">${escapeHtml(p.name)}</span>
                         </button>
                       `).join('')}
                     </div>
@@ -3133,19 +3201,19 @@
                   <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
                     <div>
                       <label class="block text-[11px] font-medium opacity-75 mb-1">สีพื้นหลัง</label>
-                      <input type="color" value="${t.bgColor}" onchange="updateAlbumTheme('bgColor', this.value)" class="w-full h-10 rounded-lg cursor-pointer border" style="border-color: var(--border-color);" />
+                      <input type="color" value="${escapeHtml(sanitizeHexColor(t.bgColor, '#faf9f6'))}" onchange="updateAlbumTheme('bgColor', this.value)" class="w-full h-10 rounded-lg cursor-pointer border" style="border-color: var(--border-color);" />
                     </div>
                     <div>
                       <label class="block text-[11px] font-medium opacity-75 mb-1">สีการ์ด/พื้นผิว</label>
-                      <input type="color" value="${t.surfaceColor}" onchange="updateAlbumTheme('surfaceColor', this.value)" class="w-full h-10 rounded-lg cursor-pointer border" style="border-color: var(--border-color);" />
+                      <input type="color" value="${escapeHtml(sanitizeHexColor(t.surfaceColor, '#ffffff'))}" onchange="updateAlbumTheme('surfaceColor', this.value)" class="w-full h-10 rounded-lg cursor-pointer border" style="border-color: var(--border-color);" />
                     </div>
                     <div>
                       <label class="block text-[11px] font-medium opacity-75 mb-1">สีตัวอักษร</label>
-                      <input type="color" value="${t.textColor}" onchange="updateAlbumTheme('textColor', this.value)" class="w-full h-10 rounded-lg cursor-pointer border" style="border-color: var(--border-color);" />
+                      <input type="color" value="${escapeHtml(sanitizeHexColor(t.textColor, '#1c1917'))}" onchange="updateAlbumTheme('textColor', this.value)" class="w-full h-10 rounded-lg cursor-pointer border" style="border-color: var(--border-color);" />
                     </div>
                     <div>
                       <label class="block text-[11px] font-medium opacity-75 mb-1">สีปุ่ม/ไฮไลต์</label>
-                      <input type="color" value="${t.accentColor}" onchange="updateAlbumTheme('accentColor', this.value)" class="w-full h-10 rounded-lg cursor-pointer border" style="border-color: var(--border-color);" />
+                      <input type="color" value="${escapeHtml(sanitizeHexColor(t.accentColor, '#8c6d46'))}" onchange="updateAlbumTheme('accentColor', this.value)" class="w-full h-10 rounded-lg cursor-pointer border" style="border-color: var(--border-color);" />
                     </div>
                   </div>
 
@@ -3186,7 +3254,7 @@
 
               <div class="mx-auto transition-all duration-300 rounded-[28px] border-4 shadow-xl overflow-hidden ${ui.previewDevice === 'mobile' ? 'max-w-[340px]' : 'w-full'}" style="background-color: ${t.bgColor}; color: ${t.textColor}; border-color: var(--accent-color);">
                 <div class="relative h-44 overflow-hidden flex items-end p-4 text-white">
-                  <img src="${escapeHtml(album.coverUrl)}" class="absolute inset-0 w-full h-full object-cover" />
+                  <img src="${escapeHtml(safeCover)}" class="absolute inset-0 w-full h-full object-cover" />
                   <div class="absolute inset-0 bg-black/45"></div>
                   <div class="relative z-10 min-w-0">
                     <div class="font-serif-display text-xl font-semibold leading-tight truncate">${escapeHtml(album.title)}</div>
@@ -3205,7 +3273,7 @@
                   <div class="grid gap-1.5" style="grid-template-columns: repeat(${ui.previewDevice === 'mobile' ? (t.mobileCols || 2) : (t.desktopCols || 3)}, minmax(0, 1fr));">
                     ${album.photos.slice(0, 8).map(p => `
                       <div class="aspect-[3/4] rounded-md overflow-hidden bg-stone-800/20">
-                        <img src="${escapeHtml(p.url)}" onerror="${p.fallbackUrl ? `this.onerror=null;this.src='${escapeHtml(p.fallbackUrl)}';` : ''}" class="w-full h-full object-cover" />
+                        <img src="${escapeHtml(sanitizeMediaUrl(p.url, FALLBACK_COVER_URL))}" class="w-full h-full object-cover" />
                       </div>
                     `).join('')}
                   </div>
@@ -3296,8 +3364,8 @@
                 <input id="admin-powered-by-input" name="poweredByText" type="text" value="${escapeHtml(cfg.poweredByText || 'Powered by FrameFlow')}" placeholder="เช่น Powered by FrameFlow" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 bg-white text-sm" />
                 <div class="flex flex-wrap gap-1.5 pt-0.5">
                   ${['FrameFlow', 'BIG BOOM STUDIO', 'Blissy Wedding', 'Sincerely Wedding'].map(brand => `
-                    <button type="button" onclick="const inp=document.getElementById('admin-powered-by-input'); if(inp){ inp.value='Powered by ${brand}'; inp.focus(); }" class="px-2.5 py-1 rounded-full bg-white border border-stone-300 text-[11px] text-stone-700 hover:bg-stone-100">
-                      + Powered by ${brand}
+                    <button type="button" onclick="const inp=document.getElementById('admin-powered-by-input'); if(inp){ inp.value='Powered by ${escapeHtml(brand)}'; inp.focus(); }" class="px-2.5 py-1 rounded-full bg-white border border-stone-300 text-[11px] text-stone-700 hover:bg-stone-100">
+                      + Powered by ${escapeHtml(brand)}
                     </button>
                   `).join('')}
                 </div>
@@ -3469,6 +3537,7 @@
       }
 
       if (ui.brandModalOpen && studio) {
+        const safeAccent = sanitizeHexColor(studio.accentColor, '#8c6d46');
         html += `
           <div onclick="if(event.target===this){ ui.brandModalOpen=false; render(); }" class="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
             <div class="bg-white text-stone-900 rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl max-h-[90vh] overflow-y-auto">
@@ -3510,7 +3579,7 @@
                   </div>
                   <div>
                     <label class="block text-xs font-semibold text-stone-700 mb-1">สีประจำสตูดิโอ</label>
-                    <input name="accentColor" type="color" value="${studio.accentColor || '#8c6d46'}" class="w-full h-9 rounded-xl border border-stone-300 cursor-pointer" />
+                    <input name="accentColor" type="color" value="${escapeHtml(safeAccent)}" class="w-full h-9 rounded-xl border border-stone-300 cursor-pointer" />
                   </div>
                 </div>
                 <div class="pt-3 flex justify-end gap-2">
@@ -3547,11 +3616,13 @@
     }
 
     function bindDynamicEvents() {
+      const album = getActiveAlbum();
+      const photos = getFilteredSortedPhotos(album);
+
       const pinForm = document.getElementById('pin-unlock-form');
       if (pinForm) {
         pinForm.addEventListener('submit', (e) => {
           e.preventDefault();
-          const album = getActiveAlbum();
           const errEl = document.getElementById('pin-error-msg');
           if (pinForm.pin.value === String(album.pinCode || '')) {
             ui.unlockedAlbums[album.id] = true;
@@ -3568,6 +3639,90 @@
           const url = copyBtn.dataset.shareUrl || '';
           navigator.clipboard?.writeText(url);
           showToast('คัดลอกลิงก์อัลบั้มแล้ว!');
+        });
+      }
+
+      document.querySelectorAll('.photo-card-item').forEach((card, idx) => {
+        const photo = photos[idx];
+        if (!photo) return;
+        card.addEventListener('click', () => handlePhotoCardClick(photo.id));
+      });
+
+      document.querySelectorAll('.photo-select-btn').forEach((btn, idx) => {
+        const photo = photos[idx];
+        if (!photo) return;
+        btn.addEventListener('click', (e) => togglePhotoSelection(photo.id, e));
+      });
+
+      document.querySelectorAll('.photo-qr-btn').forEach((btn) => {
+        const pid = btn.dataset.qrPhotoId;
+        if (!pid) return;
+        btn.addEventListener('click', (e) => openPhotoQrDirectly(pid, e));
+      });
+
+      document.querySelectorAll('.photo-like-btn').forEach((btn) => {
+        const pid = btn.dataset.likePhotoId;
+        if (!pid) return;
+        btn.addEventListener('click', (e) => toggleLike(pid, e));
+      });
+
+      const lbPhoto = photos.find(p => p.id === ui.lightboxPhotoId) || album.photos.find(p => p.id === ui.lightboxPhotoId);
+      if (lbPhoto) {
+        const ssBtn = document.getElementById('lb-slideshow-btn');
+        if (ssBtn) ssBtn.addEventListener('click', () => startSlideshow(lbPhoto.id));
+        const likeBtn = document.getElementById('lb-like-btn');
+        if (likeBtn) likeBtn.addEventListener('click', () => toggleLike(lbPhoto.id));
+        const dlBtn = document.getElementById('lb-download-btn');
+        if (dlBtn) dlBtn.addEventListener('click', () => downloadPhoto(lbPhoto.url, `${lbPhoto.id}.jpg`));
+      }
+
+      const studio = getCurrentStudio();
+      if (studio) {
+        const myAlbums = state.albums.filter(a => a.studioId === studio.id);
+        document.querySelectorAll('.dashboard-album-card').forEach((card) => {
+          const aIdx = Number(card.dataset.albumIdx);
+          const targetAlb = myAlbums[aIdx];
+          if (!targetAlb) return;
+
+          card.querySelectorAll('.dash-alb-btn').forEach((btn) => {
+            const act = btn.dataset.action;
+            btn.addEventListener('click', () => {
+              if (act === 'edit') {
+                state.activeAlbumId = targetAlb.id;
+                state.activeView = 'editor';
+                render();
+              } else if (act === 'view') {
+                state.activeAlbumId = targetAlb.id;
+                state.activeView = 'gallery';
+                render();
+              } else if (act === 'delete') {
+                deleteAlbum(targetAlb.id);
+              }
+            });
+          });
+        });
+      }
+
+      if (album && Array.isArray(album.photos)) {
+        document.querySelectorAll('.editor-photo-row').forEach((row) => {
+          const pIdx = Number(row.dataset.editPhotoIdx);
+          const photo = album.photos[pIdx];
+          if (!photo) return;
+
+          const capInput = row.querySelector('.edit-photo-caption');
+          if (capInput) {
+            capInput.addEventListener('change', (e) => updatePhotoField(photo.id, 'caption', e.target.value));
+          }
+
+          const catSelect = row.querySelector('.edit-photo-category');
+          if (catSelect) {
+            catSelect.addEventListener('change', (e) => updatePhotoField(photo.id, 'category', e.target.value));
+          }
+
+          const delBtn = row.querySelector('.edit-photo-delete');
+          if (delBtn) {
+            delBtn.addEventListener('click', () => deletePhoto(photo.id));
+          }
         });
       }
     }
