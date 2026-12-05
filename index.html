@@ -67,7 +67,7 @@
 
   <script>
     // ==========================================
-    // 0. SUPABASE CONFIGURATION (ใส่ค่าจาก Project Settings > API)
+    // 0. SUPABASE & GOOGLE DRIVE CONFIGURATION
     // ==========================================
     const SUPABASE_URL = 'https://znzfhroijgodkewwgzdw.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_oNfgteoQ9XlQW7plckVDjA_G5LWCZZd';
@@ -122,6 +122,8 @@
           pinCode: '',
           showCategories: true,
           showFavoriteSummary: true,
+          driveFolderId: '',
+          autoSyncDrive: false,
           categories: ['พิธีเช้า', 'แห่ขันหมาก', 'พิธีหลั่งน้ำพระพุทธมนต์', 'งานเลี้ยงฉลอง'],
           favoriteBtnText: 'รูปที่ถูกใจ',
           downloadBtnText: 'ดาวน์โหลดรูปนี้',
@@ -210,7 +212,7 @@
     }
 
     // ==========================================
-    // SUPABASE CLOUD SYNC HELPERS
+    // SUPABASE CLOUD SYNC & GOOGLE DRIVE FOLDER
     // ==========================================
     function mapStudioFromDb(row) {
       return {
@@ -226,6 +228,28 @@
         contactPhone: row.contact_phone || '',
         plan: row.plan || 'free',
         freeQuota: row.free_quota || 3
+      };
+    }
+
+    function mapAlbumFromDb(row) {
+      return {
+        id: row.id,
+        studioId: row.studio_id,
+        title: row.title,
+        dateLocation: row.date_location || '',
+        welcomeText: row.welcome_text || '',
+        coverUrl: row.cover_url || '',
+        coverOverlay: row.cover_overlay ?? 40,
+        pinCode: row.pin_code || '',
+        showCategories: row.show_categories ?? true,
+        showFavoriteSummary: row.show_favorite_summary ?? true,
+        categories: Array.isArray(row.categories) ? row.categories : [],
+        favoriteBtnText: row.favorite_btn_text || 'รูปที่ถูกใจ',
+        downloadBtnText: row.download_btn_text || 'ดาวน์โหลดรูปนี้',
+        theme: row.theme || THEME_PRESETS.ivory,
+        photos: Array.isArray(row.photos) ? row.photos : [],
+        driveFolderId: row.drive_folder_id || '',
+        autoSyncDrive: row.auto_sync_drive ?? false
       };
     }
 
@@ -251,8 +275,8 @@
         updated_at: new Date().toISOString()
       };
     }
-    
-   function extractDriveFolderId(url) {
+
+    function extractDriveFolderId(url) {
       if (!url) return '';
       const match = url.trim().match(/\/folders\/([a-zA-Z0-9_-]{15,})/) || url.trim().match(/^([a-zA-Z0-9_-]{25,})$/);
       return match ? match[1] : '';
@@ -273,35 +297,48 @@
 
       isCheckingFolder = true;
       try {
-        const query = encodeURIComponent(`'\${album.driveFolderId}' in parents and mimeType contains 'image/' and trashed = false`);
-        const apiUrl = `https://www.googleapis.com/drive/v3/files?q=\${query}&fields=files(id,name,createdTime)&orderBy=createdTime desc&pageSize=200&key=${GOOGLE_DRIVE_API_KEY}`; const res = await fetch(apiUrl); const data = await res.json();  if (data.error) throw new Error(data.error.message \vert{}\vert{} 'ไม่สามารถอ่านโฟลเดอร์ Drive ได้');  const files = data.files \vert{}\vert{} []; const existingIds = new Set(album.photos.map(p => p.driveFileId \vert{}\vert{} p.id)); const defaultCat = ui.driveTargetCategory \vert{}\vert{} album.categories[0] \vert{}\vert{} 'ทั่วไป'; let addedCount = 0;  files.reverse().forEach(f => { if (!existingIds.has(f.id)) { album.photos.unshift({ id: 'drv-' + f.id, driveFileId: f.id, url: getDrivePreviewUrl(f.id, ui.uploadResolution \vert{}\vert{} '2048'), fallbackUrl: getDriveFallbackUrl(f.id, ui.uploadResolution \vert{}\vert{} '2048'), caption: f.name.replace(/\.[^/.]+$/, ''), category: defaultCat, timestamp: f.createdTime \vert{}\vert{} new Date().toISOString(), liked: false }); addedCount++; } });  if (addedCount > 0) { saveState(); render(); showToast(`ซิงก์ภาพใหม่เข้ามาเพิ่ม ${addedCount} รูป!`);
+        const q = "'" + album.driveFolderId + "' in parents and mimeType contains 'image/' and trashed = false";
+        const apiUrl = 'https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(q) + '&fields=files(id,name,createdTime)&orderBy=createdTime%20desc&pageSize=200&key=' + GOOGLE_DRIVE_API_KEY;
+        const res = await fetch(apiUrl);
+        const data = await res.json();
+
+        if (data.error) throw new Error(data.error.message || 'ไม่สามารถอ่านโฟลเดอร์ Drive ได้');
+
+        const files = data.files || [];
+        const existingIds = new Set(album.photos.map(p => p.driveFileId || p.id));
+        const defaultCat = ui.driveTargetCategory || album.categories[0] || 'ทั่วไป';
+        let addedCount = 0;
+
+        files.reverse().forEach(f => {
+          if (!existingIds.has(f.id)) {
+            album.photos.unshift({
+              id: 'drv-' + f.id,
+              driveFileId: f.id,
+              url: getDrivePreviewUrl(f.id, ui.uploadResolution || '2048'),
+              fallbackUrl: getDriveFallbackUrl(f.id, ui.uploadResolution || '2048'),
+              caption: f.name.replace(/\.[^/.]+$/, ''),
+              category: defaultCat,
+              timestamp: f.createdTime || new Date().toISOString(),
+              liked: false
+            });
+            addedCount++;
+          }
+        });
+
+        if (addedCount > 0) {
+          saveState();
+          render();
+          showToast('ซิงก์ภาพใหม่เข้ามาเพิ่ม ' + addedCount + ' รูป!');
         } else if (!silent) {
-          showToast(`ตรวจสอบแล้ว: มีครบทั้งหมด ${files.length} รูป (ยังไม่มีภาพใหม่)`); } } catch (err) { if (!silent) showToast(err.message, 'error'); } finally { isCheckingFolder = false; } } ```  #### จุดที่ 3: เพิ่มกล่องเชื่อมต่อโฟลเดอร์ & สวิตช์เช็กภาพเรียลไทม์ ในแท็บ 3 ค้นหา `${ui.editorTab === 'photos' ? \`` แล้วเพิ่มกล่องเชื่อมต่อโฟลเดอร์ไว้ด้านบนสุดของแท็บนี้:
-```html
-                  <div class="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200 space-y-3">
-                    <div class="flex items-center justify-between">
-                      <div>
-                        <div class="text-sm font-semibold text-emerald-950">เชื่อมต่อโฟลเดอร์ Google Drive (ดึงภาพอัตโนมัติแบบเรียลไทม์)</div>
-                        <p class="text-[11px] text-emerald-800">วางลิงก์โฟลเดอร์ที่ตั้งแชร์ "ทุกคนที่มีลิงก์" ระบบจะคอยดึงภาพใหม่ทุก 10 วินาที</p>
-                      </div>
-                      <label class="relative inline-flex items-center cursor-pointer shrink-0">
-                        <input type="checkbox" ${album.autoSyncDrive ? 'checked' : ''} onchange="updateAlbumField('autoSyncDrive', this.checked); if(this.checked) syncGoogleDriveFolderNow(false);" class="sr-only peer">
-                        <div class="w-11 h-6 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
-                      </label>
-                    </div>
-                    <div class="flex flex-col sm:flex-row gap-2">
-                      <input
-                        type="text"
-                        value="${album.driveFolderId ? 'https://drive.google.com/drive/folders/' + album.driveFolderId : ''}"
-                        onchange="const fid = extractDriveFolderId(this.value); updateAlbumField('driveFolderId', fid); if(fid) syncGoogleDriveFolderNow(false);"
-                        placeholder="วางลิงก์โฟลเดอร์ เช่น https://drive.google.com/drive/folders/1AbCdEf..."
-                        class="flex-1 px-3.5 py-2 rounded-xl border border-emerald-300 bg-white text-xs font-mono"
-                      />
-                      <button type="button" onclick="syncGoogleDriveFolderNow(false)" class="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-medium hover:bg-emerald-800 shrink-0">
-                        เช็กภาพใหม่ตอนนี้
-                      </button>
-                    </div>
-                  </div>
+          showToast('ตรวจสอบแล้ว: มีครบทั้งหมด ' + files.length + ' รูป (ยังไม่มีภาพใหม่)');
+        }
+      } catch (err) {
+        if (!silent) showToast(err.message, 'error');
+      } finally {
+        isCheckingFolder = false;
+      }
+    }
+
     async function syncActiveAlbumToCloud() {
       if (!sb) return;
       const album = getActiveAlbum();
@@ -936,7 +973,6 @@
       const email = form.email.value.trim().toLowerCase();
       const password = form.password.value.trim();
 
-      // โหมด Supabase ใช้งานจริงข้ามเครื่อง
       if (sb) {
         ui.authLoading = true;
         render();
@@ -975,7 +1011,6 @@
         return;
       }
 
-      // โหมด LocalStorage (กรณีไม่ได้ใส่ Supabase Key)
       if (ui.authTab === 'login') {
         const found = state.studios.find(s => s.email.toLowerCase() === email && s.password === password);
         if (!found) {
@@ -1079,6 +1114,8 @@
         pinCode: '',
         showCategories: true,
         showFavoriteSummary: true,
+        driveFolderId: '',
+        autoSyncDrive: false,
         categories: ['ไฮไลต์', 'พิธีการ', 'บรรยากาศ'],
         favoriteBtnText: 'รูปที่ถูกใจ',
         downloadBtnText: 'ดาวน์โหลดรูปนี้',
@@ -1129,6 +1166,8 @@
         pinCode: '',
         showCategories: true,
         showFavoriteSummary: true,
+        driveFolderId: '',
+        autoSyncDrive: false,
         categories: ['พิธีเช้า', 'งานเลี้ยงฉลอง'],
         favoriteBtnText: 'รูปที่ถูกใจ',
         downloadBtnText: 'ดาวน์โหลดรูปนี้',
@@ -1178,6 +1217,7 @@
       if (skipRender) return;
       render();
     }
+
     function updateAlbumTheme(field, value) {
       const album = getActiveAlbum();
       album.theme[field] = value;
@@ -1570,7 +1610,6 @@
               </div>
 
               <div class="flex flex-wrap items-center gap-2">
-                <!-- Desktop Grid 3 / 4 / 6 / 8 -->
                 <div class="hidden md:inline-flex items-center rounded-full p-1 border" title="เลือกจำนวนตารางการโชว์ภาพ" style="background-color: var(--surface-color); border-color: var(--border-color);">
                   <span class="pl-2 pr-1 text-[11px] opacity-60 flex items-center">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
@@ -1582,7 +1621,6 @@
                   `).join('')}
                 </div>
 
-                <!-- Mobile Grid 1 / 2 / 3 / 4 -->
                 <div class="inline-flex md:hidden items-center rounded-full p-1 border" title="เลือกจำนวนคอลัมน์บนมือถือ" style="background-color: var(--surface-color); border-color: var(--border-color);">
                   ${[1, 2, 3, 4].map(n => `
                     <button onclick="setLiveMobileCols(${n})" class="w-6 h-6 rounded-full text-[11px] font-semibold transition flex items-center justify-center ${mobCols === n ? 'text-white shadow-sm' : 'opacity-65 hover:opacity-100'}" style="${mobCols === n ? 'background-color: var(--accent-color);' : ''}">
@@ -1591,7 +1629,6 @@
                   `).join('')}
                 </div>
 
-                <!-- Sort Newest / Oldest -->
                 <div class="inline-flex rounded-full p-1 border" style="background-color: var(--surface-color); border-color: var(--border-color);">
                   <button onclick="setSortOrder('newest')" class="px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition ${ui.sortOrder === 'newest' ? 'text-white shadow-sm' : 'opacity-70'}" style="${ui.sortOrder === 'newest' ? 'background-color: var(--accent-color);' : ''}">
                     ภาพล่าสุด
@@ -1601,20 +1638,17 @@
                   </button>
                 </div>
 
-                <!-- Favorites Filter -->
                 <button onclick="toggleOnlyFavorites()" class="px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border flex items-center gap-1.5 transition ${ui.onlyFavorites ? 'bg-rose-500 text-white border-rose-500' : 'hover:opacity-90'}" style="${!ui.onlyFavorites ? 'background-color: var(--surface-color); border-color: var(--border-color);' : ''}">
                   <span>♥</span>
                   <span>${escapeHtml(album.favoriteBtnText || 'รูปที่ถูกใจ')}</span>
                   <span class="px-1.5 py-0.2 rounded-full text-[11px] ${ui.onlyFavorites ? 'bg-white/20' : 'bg-stone-500/15'}">${likedCount}</span>
                 </button>
 
-                <!-- Multi-select Download -->
                 <button onclick="toggleSelectMode()" class="px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border flex items-center gap-1.5 transition ${ui.selectMode ? 'bg-stone-900 text-white border-stone-900 shadow-sm' : 'hover:opacity-90'}" style="${!ui.selectMode ? 'background-color: var(--surface-color); border-color: var(--border-color);' : ''}">
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
                   <span>${ui.selectMode ? 'ปิดโหมดเลือกโหลด' : 'เลือกรูปดาวน์โหลด'}</span>
                 </button>
 
-                <!-- Slideshow -->
                 <button onclick="startSlideshow()" class="px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border flex items-center gap-1.5 transition hover:opacity-90" style="background-color: var(--surface-color); border-color: var(--border-color);">
                   <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                   <span>สไลด์พรีวิว</span>
@@ -1623,7 +1657,6 @@
             </div>
           </div>
 
-          <!-- MULTI-SELECT DOWNLOAD BAR -->
           ${ui.selectMode ? `
             <div class="mb-6 p-4 rounded-2xl border shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm animate-fade-in" style="background-color: var(--surface-color); border-color: var(--accent-color);">
               <div>
@@ -1651,7 +1684,6 @@
             </div>
           ` : ''}
 
-          <!-- FAVORITES SUMMARY BAR -->
           ${showFavSummaryBar ? `
             <div class="mb-6 p-3.5 rounded-2xl border flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm" style="background-color: var(--surface-color); border-color: var(--border-color);">
               <div class="flex items-center gap-2">
@@ -1669,7 +1701,6 @@
             </div>
           ` : ''}
 
-          <!-- PHOTO MASONRY GRID -->
           ${photos.length === 0 ? `
             <div class="text-center py-20 opacity-60">
               <p class="text-base mb-2">ไม่พบรูปภาพในหมวดหมู่นี้</p>
@@ -2056,7 +2087,7 @@
 
               <div class="p-5 sm:p-7 space-y-5">
                 ${ui.editorTab === 'general' ? `
-                 <div>
+                  <div>
                     <label class="block text-xs font-semibold text-stone-700 mb-1.5">ชื่ออัลบั้ม / ชื่องาน</label>
                     <input type="text" value="${escapeHtml(album.title)}" oninput="updateAlbumField('title', this.value, true)" class="w-full px-4 py-2.5 rounded-xl border border-stone-300 text-sm focus:outline-none focus:border-stone-800" />
                   </div>
@@ -2142,6 +2173,31 @@
                 ` : ''}
 
                 ${ui.editorTab === 'photos' ? `
+                  <div class="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                      <div>
+                        <div class="text-sm font-semibold text-emerald-950">เชื่อมต่อโฟลเดอร์ Google Drive (ดึงภาพอัตโนมัติแบบเรียลไทม์)</div>
+                        <p class="text-[11px] text-emerald-800">วางลิงก์โฟลเดอร์ที่ตั้งแชร์ "ทุกคนที่มีลิงก์" ระบบจะคอยดึงภาพใหม่ทุก 10 วินาที</p>
+                      </div>
+                      <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                        <input type="checkbox" ${album.autoSyncDrive ? 'checked' : ''} onchange="updateAlbumField('autoSyncDrive', this.checked); if(this.checked) syncGoogleDriveFolderNow(false);" class="sr-only peer">
+                        <div class="w-11 h-6 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                      </label>
+                    </div>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        value="${album.driveFolderId ? 'https://drive.google.com/drive/folders/' + album.driveFolderId : ''}"
+                        onchange="const fid = extractDriveFolderId(this.value); updateAlbumField('driveFolderId', fid); if(fid) syncGoogleDriveFolderNow(false);"
+                        placeholder="วางลิงก์โฟลเดอร์ เช่น https://drive.google.com/drive/folders/1AbCdEf..."
+                        class="flex-1 px-3.5 py-2 rounded-xl border border-emerald-300 bg-white text-xs font-mono"
+                      />
+                      <button type="button" onclick="syncGoogleDriveFolderNow(false)" class="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-medium hover:bg-emerald-800 shrink-0">
+                        เช็กภาพใหม่ตอนนี้
+                      </button>
+                    </div>
+                  </div>
+
                   <div class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
                       <div>
@@ -2159,7 +2215,7 @@
 
                   <div class="p-4 rounded-2xl bg-stone-50 border border-stone-200 space-y-3">
                     <div class="flex items-center justify-between">
-                      <div class="text-sm font-semibold text-stone-900">นำเข้ารูปจาก Google Drive (วางลิงก์แชร์ได้ทีละหลายรูป)</div>
+                      <div class="text-sm font-semibold text-stone-900">นำเข้ารูปจาก Google Drive (วางลิงก์แชร์รายรูป)</div>
                       <span class="text-[11px] text-stone-500">ตั้งแชร์แบบ "ทุกคนที่มีลิงก์"</span>
                     </div>
                     <textarea
