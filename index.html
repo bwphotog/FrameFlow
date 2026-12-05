@@ -1136,15 +1136,15 @@
     }
 
     // Editor mutations
-    function updateAlbumField(field, value) {
+    function updateAlbumField(field, value, skipRender = false) {
       const album = getActiveAlbum();
       album[field] = value;
       if (field === 'showCategories' && !value) ui.selectedCategory = 'ALL';
       if (field === 'showFavoriteSummary' && value) ui.favBannerDismissed = false;
       saveState();
+      if (skipRender) return;
       render();
     }
-
     function updateAlbumTheme(field, value) {
       const album = getActiveAlbum();
       album.theme[field] = value;
