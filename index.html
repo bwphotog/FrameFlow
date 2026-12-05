@@ -6,6 +6,7 @@
   <title>ระบบส่งงานภาพถ่ายออนไลน์ & สตูดิโอแกลเลอรี</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Prompt:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -28,7 +29,6 @@
     .font-serif-display {
       font-family: 'Cormorant Garamond', 'Prompt', serif;
     }
-    /* Dynamic Masonry layout */
     .masonry-grid {
       column-gap: 0.75rem;
       column-count: var(--mob-cols, 2);
@@ -48,35 +48,17 @@
         margin-bottom: 1.15rem;
       }
     }
-    /* Custom scrollbar */
-    ::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
-    }
-    ::-webkit-scrollbar-track {
-      background: transparent;
-    }
-    ::-webkit-scrollbar-thumb {
-      background: rgba(120, 113, 108, 0.3);
-      border-radius: 9999px;
-    }
-    .no-scrollbar::-webkit-scrollbar {
-      display: none;
-    }
-    .no-scrollbar {
-      -ms-overflow-style: none;
-      scrollbar-width: none;
-    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(120, 113, 108, 0.3); border-radius: 9999px; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     @keyframes fadeIn {
       from { opacity: 0; transform: translateY(6px); }
       to { opacity: 1; transform: translateY(0); }
     }
-    .animate-fade-in {
-      animation: fadeIn 0.3s ease forwards;
-    }
-    #slideshow-img-stage {
-      transition: opacity 0.28s ease-in-out, transform 0.35s ease-out;
-    }
+    .animate-fade-in { animation: fadeIn 0.3s ease forwards; }
+    #slideshow-img-stage { transition: opacity 0.28s ease-in-out, transform 0.35s ease-out; }
   </style>
 </head>
 <body class="antialiased selection:bg-stone-800 selection:text-white">
@@ -85,6 +67,21 @@
 
   <script>
     // ==========================================
+    // 0. SUPABASE CONFIGURATION (ใส่ค่าจาก Project Settings > API)
+    // ==========================================
+    const SUPABASE_URL = 'YOUR_SUPABASE_PROJECT_URL';
+    const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+
+    const isSupabaseConfigured =
+      SUPABASE_URL.startsWith('https://') &&
+      SUPABASE_ANON_KEY.length > 20 &&
+      !SUPABASE_URL.includes('YOUR_SUPABASE');
+
+    const sb = isSupabaseConfigured
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+      : null;
+
+    // ==========================================
     // 1. INITIAL DATA & STATE MANAGEMENT
     // ==========================================
     const STORAGE_KEY = 'lumina_gallery_platform_v2';
@@ -92,7 +89,7 @@
 
     const DEFAULT_DATA = {
       currentUserId: null,
-      activeView: 'gallery', // 'gallery' | 'dashboard' | 'editor'
+      activeView: 'gallery',
       activeAlbumId: 'alb-wedding-01',
       studios: [
         {
@@ -108,22 +105,6 @@
           contactLine: '@bigboomstudio',
           contactIg: 'bigboom.wedding',
           contactPhone: '089-123-4567',
-          plan: 'free',
-          freeQuota: 3
-        },
-        {
-          id: 'studio-blissy',
-          name: 'Blissy Wedding',
-          customSiteTitle: '',
-          tagline: 'Fine Art Wedding & Portrait Photography',
-          email: 'blissy.wedding@gmail.com',
-          password: '1234',
-          provider: 'google',
-          avatar: '',
-          accentColor: '#6b705c',
-          contactLine: '@blissywedding',
-          contactIg: 'blissy.wedding',
-          contactPhone: '081-987-6543',
           plan: 'free',
           freeQuota: 3
         }
@@ -184,80 +165,6 @@
               category: 'พิธีเช้า',
               timestamp: '2026-02-14T08:45:00',
               liked: false
-            },
-            {
-              id: 'p-105',
-              url: 'https://images.unsplash.com/photo-1522673607200-164d1b6ce486?auto=format&fit=crop&w=1200&q=85',
-              caption: 'โมเมนต์แห่งความสุขของครอบครัว',
-              category: 'พิธีหลั่งน้ำพระพุทธมนต์',
-              timestamp: '2026-02-14T11:10:00',
-              liked: false
-            },
-            {
-              id: 'p-106',
-              url: 'https://images.unsplash.com/photo-1515934751635-c81c6bc9a2d8?auto=format&fit=crop&w=1200&q=85',
-              caption: 'แหวนแต่งงานแทนใจสองเรา',
-              category: 'พิธีเช้า',
-              timestamp: '2026-02-14T09:40:00',
-              liked: true
-            },
-            {
-              id: 'p-107',
-              url: 'https://images.unsplash.com/photo-1507504031003-b417219a0fde?auto=format&fit=crop&w=1200&q=85',
-              caption: 'บรรยากาศโต๊ะจัดเลี้ยงยามค่ำคืน',
-              category: 'งานเลี้ยงฉลอง',
-              timestamp: '2026-02-14T19:20:00',
-              liked: false
-            },
-            {
-              id: 'p-108',
-              url: 'https://images.unsplash.com/photo-1532712938310-34cb3982ef74?auto=format&fit=crop&w=1200&q=85',
-              caption: 'First Dance ใต้แสงไฟอบอุ่น',
-              category: 'งานเลี้ยงฉลอง',
-              timestamp: '2026-02-14T20:10:00',
-              liked: true
-            }
-          ]
-        },
-        {
-          id: 'alb-blissy-01',
-          studioId: 'studio-blissy',
-          title: 'Pim & Korn — Minimal Pre-Wedding',
-          dateLocation: '28 มกราคม 2026 • เขาใหญ่, นครราชสีมา',
-          welcomeText: 'เซ็ตภาพพรีเวดดิ้งท่ามกลางแสงแดดยามเย็นและสายลมธรรมชาติ',
-          coverUrl: 'https://images.unsplash.com/photo-1529634806980-85c3dd6d34ac?auto=format&fit=crop&w=1800&q=85',
-          coverOverlay: 35,
-          pinCode: '',
-          showCategories: false,
-          showFavoriteSummary: true,
-          categories: ['Outdoor', 'Studio'],
-          favoriteBtnText: 'เลือกรูปทำอัลบั้ม',
-          downloadBtnText: 'ดาวน์โหลดภาพ',
-          theme: {
-            preset: 'champagne',
-            bgColor: '#f6f1eb',
-            surfaceColor: '#ffffff',
-            textColor: '#292524',
-            accentColor: '#6b705c',
-            desktopCols: 3,
-            mobileCols: 2
-          },
-          photos: [
-            {
-              id: 'p-201',
-              url: 'https://images.unsplash.com/photo-1529634806980-85c3dd6d34ac?auto=format&fit=crop&w=1200&q=85',
-              caption: 'แสงแดดอุ่นกลางทุ่งหญ้า',
-              category: 'Outdoor',
-              timestamp: '2026-01-28T16:30:00',
-              liked: true
-            },
-            {
-              id: 'p-202',
-              url: 'https://images.unsplash.com/photo-1537633552985-df8429e8048b?auto=format&fit=crop&w=1200&q=85',
-              caption: 'สายตาที่มองกันอย่างอ่อนโยน',
-              category: 'Outdoor',
-              timestamp: '2026-01-28T17:15:00',
-              liked: false
             }
           ]
         }
@@ -271,85 +178,200 @@
       midnight: { name: 'Midnight Luxury (ดาร์กแกลเลอรี)', bgColor: '#121110', surfaceColor: '#1c1a18', textColor: '#f5f5f4', accentColor: '#c8a97e' }
     };
 
-    function loadState() {
+    function loadLocalState() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('lumina_gallery_platform_v1');
+        const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed && Array.isArray(parsed.albums) && parsed.albums.length > 0) {
-            parsed.albums.forEach(a => {
-              if (typeof a.showFavoriteSummary === 'undefined') a.showFavoriteSummary = true;
-            });
-            parsed.studios.forEach(s => {
-              if (typeof s.customSiteTitle === 'undefined') s.customSiteTitle = '';
-            });
-            return parsed;
-          }
+          if (parsed && Array.isArray(parsed.albums) && parsed.albums.length > 0) return parsed;
         }
-      } catch (e) {
-        console.warn('Storage load fallback', e);
-      }
+      } catch (e) {}
       return JSON.parse(JSON.stringify(DEFAULT_DATA));
     }
 
-    let state = loadState();
+    let state = loadLocalState();
+    let syncTimeout = null;
 
     function saveState() {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        return true;
       } catch (e) {
-        showToast('พื้นที่จัดเก็บเบราว์เซอร์เต็ม (หากอัปโหลดไฟล์เต็ม แนะนำให้ใช้ลิงก์ Google Drive หรือเลือกย่อขนาด 2048px ครับ)', 'error');
-        return false;
+        if (!sb) showToast('พื้นที่เบราว์เซอร์เต็ม แนะนำให้ใช้ลิงก์ Google Drive หรือเชื่อมต่อ Supabase ครับ', 'error');
       }
+
+      if (sb) {
+        clearTimeout(syncTimeout);
+        syncTimeout = setTimeout(() => {
+          syncActiveAlbumToCloud();
+        }, 500);
+      }
+      return true;
+    }
+
+    // ==========================================
+    // SUPABASE CLOUD SYNC HELPERS
+    // ==========================================
+    function mapStudioFromDb(row) {
+      return {
+        id: row.id,
+        name: row.name,
+        customSiteTitle: row.custom_site_title || '',
+        tagline: row.tagline || '',
+        email: row.email,
+        provider: row.provider || 'email',
+        accentColor: row.accent_color || '#8c6d46',
+        contactLine: row.contact_line || '',
+        contactIg: row.contact_ig || '',
+        contactPhone: row.contact_phone || '',
+        plan: row.plan || 'free',
+        freeQuota: row.free_quota || 3
+      };
+    }
+
+    function mapAlbumFromDb(row) {
+      return {
+        id: row.id,
+        studioId: row.studio_id,
+        title: row.title,
+        dateLocation: row.date_location || '',
+        welcomeText: row.welcome_text || '',
+        coverUrl: row.cover_url || '',
+        coverOverlay: row.cover_overlay ?? 40,
+        pinCode: row.pin_code || '',
+        showCategories: row.show_categories ?? true,
+        showFavoriteSummary: row.show_favorite_summary ?? true,
+        categories: Array.isArray(row.categories) ? row.categories : [],
+        favoriteBtnText: row.favorite_btn_text || 'รูปที่ถูกใจ',
+        downloadBtnText: row.download_btn_text || 'ดาวน์โหลดรูปนี้',
+        theme: row.theme || THEME_PRESETS.ivory,
+        photos: Array.isArray(row.photos) ? row.photos : []
+      };
+    }
+
+    function mapAlbumToDb(album) {
+      return {
+        id: album.id,
+        studio_id: album.studioId,
+        title: album.title,
+        date_location: album.dateLocation,
+        welcome_text: album.welcomeText,
+        cover_url: album.coverUrl,
+        cover_overlay: album.coverOverlay,
+        pin_code: album.pinCode,
+        show_categories: album.showCategories,
+        show_favorite_summary: album.showFavoriteSummary,
+        categories: album.categories,
+        favorite_btn_text: album.favoriteBtnText,
+        download_btn_text: album.downloadBtnText,
+        theme: album.theme,
+        photos: album.photos,
+        updated_at: new Date().toISOString()
+      };
+    }
+
+    async function syncActiveAlbumToCloud() {
+      if (!sb) return;
+      const album = getActiveAlbum();
+      if (!album || !album.studioId || album.studioId.startsWith('studio-')) return;
+      await sb.from('albums').upsert(mapAlbumToDb(album));
+    }
+
+    async function loadStudioProfileAndAlbums(user) {
+      if (!sb || !user) return;
+      let { data: stRow } = await sb.from('studios').select('*').eq('id', user.id).single();
+
+      if (!stRow) {
+        const defaultName = user.user_metadata?.studio_name || user.user_metadata?.full_name || user.email.split('@')[0];
+        const newRow = {
+          id: user.id,
+          name: defaultName,
+          email: user.email,
+          provider: user.app_metadata?.provider || 'email',
+          tagline: 'Photography & Visual Storytelling',
+          accent_color: '#8c6d46',
+          plan: 'free',
+          free_quota: 3
+        };
+        const { data: inserted } = await sb.from('studios').insert(newRow).select().single();
+        stRow = inserted || newRow;
+      }
+
+      const mappedStudio = mapStudioFromDb(stRow);
+      state.studios = [mappedStudio, ...state.studios.filter(s => s.id !== mappedStudio.id)];
+      state.currentUserId = mappedStudio.id;
+
+      const { data: albRows } = await sb
+        .from('albums')
+        .select('*')
+        .eq('studio_id', mappedStudio.id)
+        .order('updated_at', { ascending: false });
+
+      if (albRows && albRows.length > 0) {
+        const mappedAlbs = albRows.map(mapAlbumFromDb);
+        state.albums = [...mappedAlbs, ...state.albums.filter(a => a.studioId !== mappedStudio.id)];
+        if (!mappedAlbs.some(a => a.id === state.activeAlbumId)) {
+          state.activeAlbumId = mappedAlbs[0].id;
+        }
+      } else {
+        await createStarterAlbumForStudio(mappedStudio);
+      }
+
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      render();
+    }
+
+    async function fetchPublicAlbumFromCloud(albumId) {
+      if (!sb || !albumId) return false;
+      const { data: albRow } = await sb.from('albums').select('*').eq('id', albumId).single();
+      if (!albRow) return false;
+
+      const mappedAlb = mapAlbumFromDb(albRow);
+      const { data: stRow } = await sb.from('studios').select('*').eq('id', mappedAlb.studioId).single();
+      if (stRow) {
+        const mappedSt = mapStudioFromDb(stRow);
+        state.studios = [mappedSt, ...state.studios.filter(s => s.id !== mappedSt.id)];
+      }
+
+      state.albums = [mappedAlb, ...state.albums.filter(a => a.id !== mappedAlb.id)];
+      state.activeAlbumId = mappedAlb.id;
+      return true;
     }
 
     // Transient UI state
     let ui = {
       selectedCategory: 'ALL',
-      sortOrder: 'newest', // 'newest' | 'oldest'
+      sortOrder: 'newest',
       onlyFavorites: false,
       unlockedAlbums: {},
       pinInput: '',
       pinError: false,
-
-      // Client live grid override (null = use album default)
       liveDesktopCols: null,
       liveMobileCols: null,
-
-      // Favorite banner dismiss & Multi-select Download (max 15)
       favBannerDismissed: false,
       selectMode: false,
       selectedPhotoIds: [],
       isBatchDownloading: false,
-
-      // Lightbox
       lightboxPhotoId: null,
-      qrMode: 'photo', // 'photo' | 'album'
+      qrMode: 'photo',
       qrMinimized: false,
-
-      // Slideshow
       slideshowOpen: false,
       slideshowIndex: 0,
       slideshowPlaying: true,
       slideshowIntervalSec: 5,
-
-      // Modals
       authModalOpen: false,
-      authTab: 'login', // 'login' | 'register'
+      authTab: 'login',
+      authLoading: false,
       googlePickerOpen: false,
       googleOnboardingUser: null,
       albumQrModalOpen: false,
       brandModalOpen: false,
       upgradeModalOpen: false,
-
-      // Editor state
-      editorTab: 'general', // 'general' | 'categories' | 'photos' | 'theme'
-      previewDevice: 'desktop', // 'desktop' | 'mobile'
+      editorTab: 'general',
+      previewDevice: 'desktop',
       driveInputText: '',
       drivePreviewList: [],
       driveTargetCategory: '',
-      uploadResolution: '2048' // 'full' | '2048' | '1600' | '1100'
+      uploadResolution: '2048'
     };
 
     let slideshowTimer = null;
@@ -421,16 +443,12 @@
       if (!isoStr) return '';
       const d = new Date(isoStr);
       if (isNaN(d.getTime())) return '';
-      const hh = String(d.getHours()).padStart(2, '0');
-      const mm = String(d.getMinutes()).padStart(2, '0');
-      return `${hh}:${mm} น.`;
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} น.`;
     }
 
     function isJpgFile(file) {
       if (!file) return false;
-      const typeOk = file.type === 'image/jpeg' || file.type === 'image/jpg';
-      const nameOk = /\.(jpe?g)$/i.test(file.name || '');
-      return typeOk || nameOk;
+      return (file.type === 'image/jpeg' || file.type === 'image/jpg') || /\.(jpe?g)$/i.test(file.name || '');
     }
 
     function extractGoogleDriveId(url) {
@@ -478,9 +496,7 @@
       div.className = `fixed bottom-5 left-1/2 -translate-x-1/2 z-[120] px-5 py-3 rounded-full shadow-xl text-sm font-medium flex items-center gap-2 animate-fade-in max-w-[92vw] text-center ${bg}`;
       div.innerHTML = `<span>${message}</span>`;
       document.body.appendChild(div);
-      setTimeout(() => {
-        if (div.parentNode) div.remove();
-      }, 3600);
+      setTimeout(() => { if (div.parentNode) div.remove(); }, 3600);
     }
 
     function escapeHtml(str) {
@@ -578,30 +594,11 @@
       }
     }
 
-    function setCategory(cat) {
-      ui.selectedCategory = cat;
-      render();
-    }
-
-    function setSortOrder(order) {
-      ui.sortOrder = order;
-      render();
-    }
-
-    function setLiveDesktopCols(cols) {
-      ui.liveDesktopCols = Number(cols);
-      render();
-    }
-
-    function setLiveMobileCols(cols) {
-      ui.liveMobileCols = Number(cols);
-      render();
-    }
-
-    function toggleOnlyFavorites() {
-      ui.onlyFavorites = !ui.onlyFavorites;
-      render();
-    }
+    function setCategory(cat) { ui.selectedCategory = cat; render(); }
+    function setSortOrder(order) { ui.sortOrder = order; render(); }
+    function setLiveDesktopCols(cols) { ui.liveDesktopCols = Number(cols); render(); }
+    function setLiveMobileCols(cols) { ui.liveMobileCols = Number(cols); render(); }
+    function toggleOnlyFavorites() { ui.onlyFavorites = !ui.onlyFavorites; render(); }
 
     function toggleLike(photoId, e) {
       if (e) e.stopPropagation();
@@ -615,12 +612,9 @@
       }
     }
 
-    // Multi-Select for Batch Download (Max 15 photos)
     function toggleSelectMode() {
       ui.selectMode = !ui.selectMode;
-      if (!ui.selectMode) {
-        ui.selectedPhotoIds = [];
-      }
+      if (!ui.selectMode) ui.selectedPhotoIds = [];
       render();
     }
 
@@ -648,17 +642,11 @@
       showToast(`เลือกรูปให้อัตโนมัติ ${slice.length} ใบ (สูงสุด ${MAX_BATCH_DOWNLOAD} ใบ)`);
     }
 
-    function clearSelectedPhotos() {
-      ui.selectedPhotoIds = [];
-      render();
-    }
+    function clearSelectedPhotos() { ui.selectedPhotoIds = []; render(); }
 
     function handlePhotoCardClick(photoId) {
-      if (ui.selectMode) {
-        togglePhotoSelection(photoId);
-      } else {
-        openLightbox(photoId);
-      }
+      if (ui.selectMode) togglePhotoSelection(photoId);
+      else openLightbox(photoId);
     }
 
     async function triggerSingleFileDownload(photo, index = 0) {
@@ -691,9 +679,7 @@
           setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
           return;
         }
-      } catch (err) {
-        // Fallback below
-      }
+      } catch (err) {}
 
       const a = document.createElement('a');
       a.href = photo.url;
@@ -719,13 +705,11 @@
 
       ui.isBatchDownloading = true;
       render();
-      showToast(`กำลังเริ่มดาวน์โหลด ${selected.length} รูป (แนะนำไม่เกิน ${MAX_BATCH_DOWNLOAD} ใบ/ครั้ง)...`);
+      showToast(`กำลังเริ่มดาวน์โหลด ${selected.length} รูป...`);
 
       for (let i = 0; i < selected.length; i++) {
         await triggerSingleFileDownload(selected[i], i);
-        if (i < selected.length - 1) {
-          await new Promise(r => setTimeout(r, 450));
-        }
+        if (i < selected.length - 1) await new Promise(r => setTimeout(r, 450));
       }
 
       ui.isBatchDownloading = false;
@@ -733,16 +717,8 @@
       showToast(`สั่งดาวน์โหลดครบ ${selected.length} รูปเรียบร้อยแล้ว!`);
     }
 
-    function openLightbox(photoId) {
-      ui.lightboxPhotoId = photoId;
-      ui.qrMode = 'photo';
-      render();
-    }
-
-    function closeLightbox() {
-      ui.lightboxPhotoId = null;
-      render();
-    }
+    function openLightbox(photoId) { ui.lightboxPhotoId = photoId; ui.qrMode = 'photo'; render(); }
+    function closeLightbox() { ui.lightboxPhotoId = null; render(); }
 
     function navigateLightbox(dir) {
       const album = getActiveAlbum();
@@ -779,17 +755,11 @@
       if (navigator.clipboard) {
         navigator.clipboard.writeText(text).then(() => {
           showToast(`คัดลอกรายชื่อ ${liked.length} รูปที่เลือกแล้ว ส่งให้ช่างภาพทาง LINE ได้เลย!`);
-        }).catch(() => {
-          showToast('ไม่สามารถคัดลอกได้ กรุณาลองใหม่', 'error');
         });
-      } else {
-        showToast(`เลือกรูปไว้ทั้งหมด ${liked.length} รูป`);
       }
     }
 
-    // ==========================================
-    // SLIDESHOW CONTROLS (SMOOTH IN-PLACE UPDATE)
-    // ==========================================
+    // Slideshow controls
     function startSlideshow(startPhotoId = null) {
       const album = getActiveAlbum();
       const list = getFilteredSortedPhotos(album);
@@ -823,9 +793,7 @@
     function resetSlideshowTimer() {
       if (slideshowTimer) clearInterval(slideshowTimer);
       if (ui.slideshowOpen && ui.slideshowPlaying) {
-        slideshowTimer = setInterval(() => {
-          stepSlideshow(1);
-        }, ui.slideshowIntervalSec * 1000);
+        slideshowTimer = setInterval(() => { stepSlideshow(1); }, ui.slideshowIntervalSec * 1000);
       }
     }
 
@@ -840,26 +808,17 @@
       if (!imgEl) return false;
 
       preloadAdjacentSlides(photos, ui.slideshowIndex);
-
       imgEl.style.opacity = '0.15';
 
-      const swapImage = () => {
+      setTimeout(() => {
         imgEl.onerror = current.fallbackUrl
           ? function() { this.onerror = null; this.src = current.fallbackUrl; }
           : null;
-        imgEl.onload = function() {
-          requestAnimationFrame(() => {
-            imgEl.style.opacity = '1';
-          });
-        };
+        imgEl.onload = function() { requestAnimationFrame(() => { imgEl.style.opacity = '1'; }); };
         imgEl.src = current.url;
         imgEl.alt = current.caption || '';
-        if (imgEl.complete) {
-          imgEl.style.opacity = '1';
-        }
-      };
-
-      setTimeout(swapImage, 110);
+        if (imgEl.complete) imgEl.style.opacity = '1';
+      }, 110);
 
       if (captionEl) {
         captionEl.innerHTML = `
@@ -882,7 +841,6 @@
           background: '#ffffff'
         });
       }
-
       return true;
     }
 
@@ -891,49 +849,33 @@
       const list = getFilteredSortedPhotos(album);
       if (!list.length) return;
       ui.slideshowIndex = (ui.slideshowIndex + dir + list.length) % list.length;
-
-      if (!updateSlideshowDomInPlace()) {
-        render();
-      }
+      if (!updateSlideshowDomInPlace()) render();
     }
 
     function toggleSlideshowPlay() {
       ui.slideshowPlaying = !ui.slideshowPlaying;
       resetSlideshowTimer();
       const btn = document.getElementById('slideshow-play-btn');
-      if (btn) {
-        btn.innerHTML = `<span>${ui.slideshowPlaying ? '⏸ หยุดชั่วคราว' : '▶ เล่นต่อ'}</span>`;
-      } else {
-        render();
-      }
+      if (btn) btn.innerHTML = `<span>${ui.slideshowPlaying ? '⏸ หยุดชั่วคราว' : '▶ เล่นต่อ'}</span>`;
+      else render();
     }
 
-    function setSlideshowSpeed(sec) {
-      ui.slideshowIntervalSec = sec;
-      resetSlideshowTimer();
-      render();
-    }
+    function setSlideshowSpeed(sec) { ui.slideshowIntervalSec = sec; resetSlideshowTimer(); render(); }
 
-    // Swipe support
-    function handleTouchStart(e) {
-      touchStartX = e.changedTouches ? e.changedTouches[0].screenX : e.clientX;
-    }
-
+    function handleTouchStart(e) { touchStartX = e.changedTouches ? e.changedTouches[0].screenX : e.clientX; }
     function handleTouchEnd(e, mode) {
       touchEndX = e.changedTouches ? e.changedTouches[0].screenX : e.clientX;
       const diff = touchStartX - touchEndX;
       if (Math.abs(diff) > 45) {
-        if (mode === 'lightbox') {
-          navigateLightbox(diff > 0 ? 1 : -1);
-        } else if (mode === 'slideshow') {
-          stepSlideshow(diff > 0 ? 1 : -1);
-          resetSlideshowTimer();
-        }
+        if (mode === 'lightbox') navigateLightbox(diff > 0 ? 1 : -1);
+        else if (mode === 'slideshow') { stepSlideshow(diff > 0 ? 1 : -1); resetSlideshowTimer(); }
       }
     }
 
-    // Auth & Studio Management
-    function loginStudio(studioId) {
+    // ==========================================
+    // AUTH & STUDIO MANAGEMENT (SUPABASE + LOCAL FALLBACK)
+    // ==========================================
+    function loginStudioLocal(studioId) {
       state.currentUserId = studioId;
       state.activeView = 'dashboard';
       ui.authModalOpen = false;
@@ -944,7 +886,10 @@
       if (st) showToast(`ยินดีต้อนรับ ${st.name}`);
     }
 
-    function logoutStudio() {
+    async function logoutStudio() {
+      if (sb) {
+        await sb.auth.signOut();
+      }
       state.currentUserId = null;
       state.activeView = 'gallery';
       saveState();
@@ -952,19 +897,59 @@
       showToast('ออกจากระบบสตูดิโอแล้ว');
     }
 
-    function handleEmailAuthSubmit(e) {
+    async function handleEmailAuthSubmit(e) {
       e.preventDefault();
       const form = e.target;
       const email = form.email.value.trim().toLowerCase();
       const password = form.password.value.trim();
 
+      // โหมด Supabase ใช้งานจริงข้ามเครื่อง
+      if (sb) {
+        ui.authLoading = true;
+        render();
+        try {
+          if (ui.authTab === 'login') {
+            const { data, error } = await sb.auth.signInWithPassword({ email, password });
+            if (error) throw error;
+            await loadStudioProfileAndAlbums(data.user);
+            state.activeView = 'dashboard';
+            ui.authModalOpen = false;
+            showToast('เข้าสู่ระบบสำเร็จ (ซิงก์ข้อมูลคลาวด์แล้ว)');
+          } else {
+            const studioName = form.studioName.value.trim();
+            if (!studioName) throw new Error('กรุณากรอกชื่อสตูดิโอ');
+            const { data, error } = await sb.auth.signUp({
+              email,
+              password,
+              options: { data: { studio_name: studioName } }
+            });
+            if (error) throw error;
+            if (data.user) {
+              await loadStudioProfileAndAlbums(data.user);
+              state.activeView = 'dashboard';
+              ui.authModalOpen = false;
+              showToast('สมัครสตูดิโอและสร้างฐานข้อมูลสำเร็จ!');
+            } else {
+              showToast('กรุณาตรวจสอบอีเมลเพื่อยืนยันการสมัครครับ');
+            }
+          }
+        } catch (err) {
+          showToast(err.message || 'เกิดข้อผิดพลาดในการเข้าสู่ระบบ', 'error');
+        } finally {
+          ui.authLoading = false;
+          render();
+        }
+        return;
+      }
+
+      // โหมด LocalStorage (กรณีไม่ได้ใส่ Supabase Key)
       if (ui.authTab === 'login') {
         const found = state.studios.find(s => s.email.toLowerCase() === email && s.password === password);
         if (!found) {
           showToast('อีเมลหรือรหัสผ่านไม่ถูกต้อง (รหัสทดลองคือ 1234)', 'error');
           return;
         }
-        loginStudio(found.id);
+        loginStudioLocal(found.id);
       } else {
         const studioName = form.studioName.value.trim();
         if (!studioName || !email || !password) {
@@ -992,23 +977,36 @@
           freeQuota: 3
         };
         state.studios.push(newStudio);
-        createStarterAlbumForStudio(newStudio);
-        loginStudio(newStudio.id);
+        await createStarterAlbumForStudio(newStudio);
+        loginStudioLocal(newStudio.id);
       }
+    }
+
+    async function handleGoogleLoginClick() {
+      if (sb) {
+        const { error } = await sb.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo: window.location.href.split('?')[0].split('#')[0] }
+        });
+        if (error) showToast(error.message, 'error');
+        return;
+      }
+      ui.authModalOpen = false;
+      ui.googlePickerOpen = true;
+      render();
     }
 
     function selectGoogleAccount(email, displayName) {
       const existing = state.studios.find(s => s.email.toLowerCase() === email.toLowerCase());
-      if (existing) {
-        loginStudio(existing.id);
-      } else {
+      if (existing) loginStudioLocal(existing.id);
+      else {
         ui.googlePickerOpen = false;
         ui.googleOnboardingUser = { email, displayName };
         render();
       }
     }
 
-    function completeGoogleOnboarding(e) {
+    async function completeGoogleOnboarding(e) {
       e.preventDefault();
       const studioName = e.target.studioName.value.trim();
       const accentColor = e.target.accentColor.value;
@@ -1031,12 +1029,12 @@
         freeQuota: 3
       };
       state.studios.push(newStudio);
-      createStarterAlbumForStudio(newStudio);
+      await createStarterAlbumForStudio(newStudio);
       ui.googleOnboardingUser = null;
-      loginStudio(newStudio.id);
+      loginStudioLocal(newStudio.id);
     }
 
-    function createStarterAlbumForStudio(studio) {
+    async function createStarterAlbumForStudio(studio) {
       const alb = {
         id: 'alb-' + Date.now(),
         studioId: studio.id,
@@ -1073,9 +1071,12 @@
       };
       state.albums.unshift(alb);
       state.activeAlbumId = alb.id;
+      if (sb && !studio.id.startsWith('studio-')) {
+        await sb.from('albums').upsert(mapAlbumToDb(alb));
+      }
     }
 
-    function createNewAlbum() {
+    async function createNewAlbum() {
       const studio = getCurrentStudio();
       if (!studio) return;
       const myAlbums = state.albums.filter(a => a.studioId === studio.id);
@@ -1118,15 +1119,16 @@
       showToast('สร้างอัลบั้มใหม่เรียบร้อย!');
     }
 
-    function deleteAlbum(albumId) {
+    async function deleteAlbum(albumId) {
       if (state.albums.length <= 1) {
         showToast('ต้องมีอย่างน้อย 1 อัลบั้มในระบบครับ', 'error');
         return;
       }
       if (!confirm('ยืนยันการลบอัลบั้มนี้?')) return;
       state.albums = state.albums.filter(a => a.id !== albumId);
-      if (state.activeAlbumId === albumId) {
-        state.activeAlbumId = state.albums[0].id;
+      if (state.activeAlbumId === albumId) state.activeAlbumId = state.albums[0].id;
+      if (sb) {
+        await sb.from('albums').delete().eq('id', albumId);
       }
       saveState();
       render();
@@ -1137,12 +1139,8 @@
     function updateAlbumField(field, value) {
       const album = getActiveAlbum();
       album[field] = value;
-      if (field === 'showCategories' && !value) {
-        ui.selectedCategory = 'ALL';
-      }
-      if (field === 'showFavoriteSummary' && value) {
-        ui.favBannerDismissed = false;
-      }
+      if (field === 'showCategories' && !value) ui.selectedCategory = 'ALL';
+      if (field === 'showFavoriteSummary' && value) ui.favBannerDismissed = false;
       saveState();
       render();
     }
@@ -1189,9 +1187,7 @@
       const trimmed = newName.trim();
       if (!trimmed || trimmed === oldName) return;
       album.categories[idx] = trimmed;
-      album.photos.forEach(p => {
-        if (p.category === oldName) p.category = trimmed;
-      });
+      album.photos.forEach(p => { if (p.category === oldName) p.category = trimmed; });
       saveState();
       render();
     }
@@ -1253,7 +1249,7 @@
       showToast(`นำเข้า ${count} รูปจาก Google Drive เข้าอัลบั้มเรียบร้อย!`);
     }
 
-    // Local JPG image upload ONLY (Full Resolution or Resized)
+    // Local JPG image upload ONLY
     function handleLocalImageUpload(event, target = 'photos') {
       const allFiles = Array.from(event.target.files || []);
       event.target.value = '';
@@ -1272,7 +1268,7 @@
 
       const album = getActiveAlbum();
       const cat = ui.driveTargetCategory || album.categories[0] || 'ทั่วไป';
-      const selectedRes = ui.uploadResolution; // 'full' | '2048' | '1600' | '1100'
+      const selectedRes = ui.uploadResolution;
 
       jpgFiles.forEach((file, idx) => {
         const reader = new FileReader();
@@ -1282,10 +1278,7 @@
           if (selectedRes === 'full') {
             if (target === 'cover') {
               album.coverUrl = rawDataUrl;
-              if (saveState()) {
-                render();
-                showToast('เปลี่ยนรูปหน้าปก (ไฟล์ JPG เต็ม) เรียบร้อย!');
-              }
+              saveState(); render(); showToast('เปลี่ยนรูปหน้าปก (ไฟล์ JPG เต็ม) เรียบร้อย!');
             } else {
               album.photos.unshift({
                 id: 'up-' + Date.now() + '-' + idx,
@@ -1295,7 +1288,7 @@
                 timestamp: new Date().toISOString(),
                 liked: false
               });
-              if (saveState()) render();
+              saveState(); render();
             }
             return;
           }
@@ -1307,26 +1300,17 @@
             let w = img.width;
             let h = img.height;
             if (w > maxDim || h > maxDim) {
-              if (w > h) {
-                h = Math.round((h * maxDim) / w);
-                w = maxDim;
-              } else {
-                w = Math.round((w * maxDim) / h);
-                h = maxDim;
-              }
+              if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+              else { w = Math.round((w * maxDim) / h); h = maxDim; }
             }
             canvas.width = w;
             canvas.height = h;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, w, h);
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
             const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
 
             if (target === 'cover') {
               album.coverUrl = dataUrl;
-              if (saveState()) {
-                render();
-                showToast('เปลี่ยนรูปหน้าปก JPG เรียบร้อย!');
-              }
+              saveState(); render(); showToast('เปลี่ยนรูปหน้าปก JPG เรียบร้อย!');
             } else {
               album.photos.unshift({
                 id: 'up-' + Date.now() + '-' + idx,
@@ -1336,7 +1320,7 @@
                 timestamp: new Date().toISOString(),
                 liked: false
               });
-              if (saveState()) render();
+              saveState(); render();
             }
           };
           img.src = rawDataUrl;
@@ -1353,10 +1337,7 @@
     function updatePhotoField(photoId, field, value) {
       const album = getActiveAlbum();
       const photo = album.photos.find(p => p.id === photoId);
-      if (photo) {
-        photo[field] = value;
-        saveState();
-      }
+      if (photo) { photo[field] = value; saveState(); }
     }
 
     function deletePhoto(photoId) {
@@ -1368,7 +1349,7 @@
       showToast('ลบรูปภาพแล้ว');
     }
 
-    function saveBrandSettings(e) {
+    async function saveBrandSettings(e) {
       e.preventDefault();
       const studio = getCurrentStudio();
       if (!studio) return;
@@ -1380,10 +1361,37 @@
       studio.contactLine = f.contactLine.value.trim();
       studio.contactIg = f.contactIg.value.trim();
       studio.contactPhone = f.contactPhone.value.trim();
+
+      if (sb && !studio.id.startsWith('studio-')) {
+        await sb.from('studios').update({
+          name: studio.name,
+          custom_site_title: studio.customSiteTitle,
+          tagline: studio.tagline,
+          accent_color: studio.accentColor,
+          contact_line: studio.contactLine,
+          contact_ig: studio.contactIg,
+          contact_phone: studio.contactPhone
+        }).eq('id', studio.id);
+      }
+
       ui.brandModalOpen = false;
       saveState();
       render();
       showToast('บันทึกข้อมูลแบรนด์สตูดิโอเรียบร้อย');
+    }
+
+    async function upgradeStudioToPro() {
+      const st = getCurrentStudio();
+      if (st) {
+        st.plan = 'pro';
+        if (sb && !st.id.startsWith('studio-')) {
+          await sb.from('studios').update({ plan: 'pro' }).eq('id', st.id);
+        }
+        saveState();
+      }
+      ui.upgradeModalOpen = false;
+      render();
+      showToast('เปิดใช้งานแพ็กเกจ Studio Pro เรียบร้อย!');
     }
 
     // ==========================================
@@ -1397,7 +1405,6 @@
       return `
         <header class="sticky top-0 z-40 backdrop-blur-md border-b transition-colors" style="background-color: color-mix(in srgb, var(--bg-color) 86%, transparent); border-color: var(--border-color);">
           <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-            <!-- Brand / Studio Name -->
             <div class="flex items-center gap-3 min-w-0">
               <button onclick="state.activeView='gallery'; render();" class="text-left group flex items-center gap-2.5 min-w-0">
                 <span class="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-semibold shrink-0 shadow-sm" style="background-color: var(--accent-color);">
@@ -1409,9 +1416,9 @@
                   </div>
                 </div>
               </button>
+              ${sb ? `<span class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 text-[10px] font-medium">● Cloud Sync</span>` : ''}
             </div>
 
-            <!-- Right Actions -->
             <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
               ${currentStudio ? `
                 <button onclick="state.activeView='gallery'; render();" class="px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium transition ${state.activeView === 'gallery' ? 'text-white shadow-sm' : 'opacity-75 hover:opacity-100'}" style="${state.activeView === 'gallery' ? 'background-color: var(--accent-color);' : ''}">
@@ -1442,7 +1449,6 @@
       const album = getActiveAlbum();
       const studio = getAlbumStudio(album);
 
-      // Check PIN lock
       if (album.pinCode && !ui.unlockedAlbums[album.id] && state.currentUserId !== album.studioId) {
         return `
           <div class="min-h-[82vh] flex items-center justify-center px-4">
@@ -1506,9 +1512,8 @@
             </p>
           ` : ''}
 
-          <!-- CLEAN TWO-TIER TOOLBAR: ROW 1 = CATEGORIES, ROW 2 = GRID 3/4/6/8 & CONTROLS -->
+          <!-- TWO-TIER TOOLBAR -->
           <div class="space-y-4 pb-6 mb-6 border-b" style="border-color: var(--border-color);">
-            <!-- Row 1: Category Pills (Full Width, Never Clipped) -->
             ${album.showCategories ? `
               <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
                 <button onclick="setCategory('ALL')" class="px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition ${ui.selectedCategory === 'ALL' ? 'text-white shadow-sm' : 'opacity-75 hover:opacity-100 border'}" style="${ui.selectedCategory === 'ALL' ? 'background-color: var(--accent-color);' : 'background-color: var(--surface-color); border-color: var(--border-color);'}">
@@ -1526,14 +1531,13 @@
               </div>
             ` : ''}
 
-            <!-- Row 2: Photo Count (Left) + Grid Switcher & Action Controls (Right, Single Line) -->
             <div class="flex flex-wrap items-center justify-between gap-2.5">
               <div class="text-xs sm:text-sm opacity-65 font-medium">
                 แสดงภาพ ${photos.length} รายการ
               </div>
 
               <div class="flex flex-wrap items-center gap-2">
-                <!-- Live Grid Switcher: Desktop 3 / 4 / 6 / 8 -->
+                <!-- Desktop Grid 3 / 4 / 6 / 8 -->
                 <div class="hidden md:inline-flex items-center rounded-full p-1 border" title="เลือกจำนวนตารางการโชว์ภาพ" style="background-color: var(--surface-color); border-color: var(--border-color);">
                   <span class="pl-2 pr-1 text-[11px] opacity-60 flex items-center">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
@@ -1545,7 +1549,7 @@
                   `).join('')}
                 </div>
 
-                <!-- Live Grid Switcher: Mobile 1 / 2 / 3 / 4 -->
+                <!-- Mobile Grid 1 / 2 / 3 / 4 -->
                 <div class="inline-flex md:hidden items-center rounded-full p-1 border" title="เลือกจำนวนคอลัมน์บนมือถือ" style="background-color: var(--surface-color); border-color: var(--border-color);">
                   ${[1, 2, 3, 4].map(n => `
                     <button onclick="setLiveMobileCols(${n})" class="w-6 h-6 rounded-full text-[11px] font-semibold transition flex items-center justify-center ${mobCols === n ? 'text-white shadow-sm' : 'opacity-65 hover:opacity-100'}" style="${mobCols === n ? 'background-color: var(--accent-color);' : ''}">
@@ -1571,13 +1575,13 @@
                   <span class="px-1.5 py-0.2 rounded-full text-[11px] ${ui.onlyFavorites ? 'bg-white/20' : 'bg-stone-500/15'}">${likedCount}</span>
                 </button>
 
-                <!-- Multi-select Download Mode Toggle (Max 15 photos) -->
+                <!-- Multi-select Download -->
                 <button onclick="toggleSelectMode()" class="px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border flex items-center gap-1.5 transition ${ui.selectMode ? 'bg-stone-900 text-white border-stone-900 shadow-sm' : 'hover:opacity-90'}" style="${!ui.selectMode ? 'background-color: var(--surface-color); border-color: var(--border-color);' : ''}">
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
                   <span>${ui.selectMode ? 'ปิดโหมดเลือกโหลด' : 'เลือกรูปดาวน์โหลด'}</span>
                 </button>
 
-                <!-- Slideshow Button -->
+                <!-- Slideshow -->
                 <button onclick="startSlideshow()" class="px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border flex items-center gap-1.5 transition hover:opacity-90" style="background-color: var(--surface-color); border-color: var(--border-color);">
                   <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                   <span>สไลด์พรีวิว</span>
@@ -1586,7 +1590,7 @@
             </div>
           </div>
 
-          <!-- MULTI-SELECT DOWNLOAD BAR (MAX 15 PHOTOS) -->
+          <!-- MULTI-SELECT DOWNLOAD BAR -->
           ${ui.selectMode ? `
             <div class="mb-6 p-4 rounded-2xl border shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm animate-fade-in" style="background-color: var(--surface-color); border-color: var(--accent-color);">
               <div>
@@ -1614,7 +1618,7 @@
             </div>
           ` : ''}
 
-          <!-- TOGGLEABLE FAVORITES SUMMARY BAR -->
+          <!-- FAVORITES SUMMARY BAR -->
           ${showFavSummaryBar ? `
             <div class="mb-6 p-3.5 rounded-2xl border flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm" style="background-color: var(--surface-color); border-color: var(--border-color);">
               <div class="flex items-center gap-2">
@@ -1632,7 +1636,7 @@
             </div>
           ` : ''}
 
-          <!-- PHOTO MASONRY GRID (SUPPORTS 3 / 4 / 6 / 8 COLUMNS) -->
+          <!-- PHOTO MASONRY GRID -->
           ${photos.length === 0 ? `
             <div class="text-center py-20 opacity-60">
               <p class="text-base mb-2">ไม่พบรูปภาพในหมวดหมู่นี้</p>
@@ -1652,17 +1656,14 @@
                       class="w-full h-auto block object-cover group-hover:scale-[1.02] transition-transform duration-500 ${isSelected ? 'opacity-90' : ''}"
                     />
 
-                    <!-- Top-Left Selection Checkbox -->
                     ${ui.selectMode ? `
                       <button onclick="togglePhotoSelection('${photo.id}', event)" class="absolute top-2 left-2 z-20 ${isCompactGrid ? 'w-6 h-6 text-[10px]' : 'w-8 h-8 text-xs'} rounded-full flex items-center justify-center font-bold shadow-md transition ${isSelected ? 'text-white scale-105' : 'bg-white/90 text-stone-700 border border-stone-300'}" style="${isSelected ? 'background-color: var(--accent-color);' : ''}">
                         ${isSelected ? `✓` : ''}
                       </button>
                     ` : ''}
 
-                    <!-- Subtle gradient on hover -->
                     <div class="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
 
-                    <!-- Top-Right Actions: Per-photo QR & Heart -->
                     <div class="absolute ${isCompactGrid ? 'top-1.5 right-1.5 gap-1' : 'top-2.5 right-2.5 gap-1.5'} flex items-center z-10">
                       ${!isCompactGrid ? `
                         <button onclick="openPhotoQrDirectly('${photo.id}', event)" title="สร้าง QR Code เฉพาะรูปนี้" class="w-8 h-8 rounded-full bg-black/45 backdrop-blur-md text-white flex items-center justify-center hover:bg-black/70 transition">
@@ -1674,7 +1675,6 @@
                       </button>
                     </div>
 
-                    <!-- Bottom Info -->
                     ${!isCompactGrid ? `
                       <div class="absolute bottom-2.5 left-3 right-3 flex items-end justify-between text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none">
                         <div class="min-w-0 pr-2">
@@ -1707,7 +1707,7 @@
     }
 
     // ==========================================
-    // 6. LIGHTBOX (CLEAN TOP BAR + BOTTOM-RIGHT QR)
+    // 6. LIGHTBOX
     // ==========================================
     function renderLightbox() {
       if (!ui.lightboxPhotoId) return '';
@@ -1724,7 +1724,6 @@
           ontouchend="handleTouchEnd(event, 'lightbox')"
           class="fixed inset-0 z-50 bg-black/95 text-white flex flex-col justify-between select-none animate-fade-in"
         >
-          <!-- Clean Top Bar -->
           <div class="flex items-center justify-between px-4 sm:px-6 py-3.5 bg-gradient-to-b from-black/80 to-transparent z-20 gap-3">
             <div class="min-w-0">
               <div class="text-sm sm:text-base font-medium truncate">${escapeHtml(photo.caption || album.title)}</div>
@@ -1747,36 +1746,25 @@
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
                 <span class="hidden sm:inline">${escapeHtml(album.downloadBtnText || 'ดาวน์โหลด')}</span>
               </button>
-              <button onclick="closeLightbox()" class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-lg transition">
-                ✕
-              </button>
+              <button onclick="closeLightbox()" class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-lg transition">✕</button>
             </div>
           </div>
 
-          <!-- Center Image + Prev/Next Buttons -->
           <div class="relative flex-1 flex items-center justify-center px-3 sm:px-14 overflow-hidden">
-            <button onclick="navigateLightbox(-1)" class="absolute left-3 sm:left-6 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white/15 hover:bg-white/30 backdrop-blur-md flex items-center justify-center text-xl transition">
-              ‹
-            </button>
-
+            <button onclick="navigateLightbox(-1)" class="absolute left-3 sm:left-6 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white/15 hover:bg-white/30 backdrop-blur-md flex items-center justify-center text-xl transition">‹</button>
             <img
               src="${escapeHtml(photo.url)}"
               onerror="${photo.fallbackUrl ? `this.onerror=null;this.src='${escapeHtml(photo.fallbackUrl)}';` : ''}"
               alt="${escapeHtml(photo.caption)}"
               class="max-h-[78vh] max-w-full object-contain rounded-lg shadow-2xl transition-all duration-300"
             />
-
-            <button onclick="navigateLightbox(1)" class="absolute right-3 sm:right-6 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white/15 hover:bg-white/30 backdrop-blur-md flex items-center justify-center text-xl transition">
-              ›
-            </button>
+            <button onclick="navigateLightbox(1)" class="absolute right-3 sm:right-6 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white/15 hover:bg-white/30 backdrop-blur-md flex items-center justify-center text-xl transition">›</button>
           </div>
 
-          <!-- Bottom Bar Hint -->
           <div class="px-5 py-3 text-[11px] text-stone-400 flex items-center justify-between">
             <span>ปัดซ้าย-ขวา หรือกดลูกศรเพื่อเลื่อนดูรูปถัดไป</span>
           </div>
 
-          <!-- BOTTOM-RIGHT FLOATING LIVE QR WIDGET -->
           <div class="fixed bottom-4 right-4 z-30">
             ${ui.qrMinimized ? `
               <button onclick="ui.qrMinimized=false; render();" class="px-3.5 py-2.5 rounded-2xl bg-white text-stone-900 shadow-2xl flex items-center gap-2 text-xs font-semibold hover:scale-105 transition">
@@ -1806,7 +1794,7 @@
     }
 
     // ==========================================
-    // 7. SLIDESHOW SHOWCASE MODE (SMOOTH CROSSFADE + NO FLICKER)
+    // 7. SLIDESHOW SHOWCASE MODE
     // ==========================================
     function renderSlideshowModal() {
       if (!ui.slideshowOpen) return '';
@@ -1823,7 +1811,6 @@
           ontouchend="handleTouchEnd(event, 'slideshow')"
           class="fixed inset-0 z-50 bg-stone-950 text-white flex flex-col justify-between select-none"
         >
-          <!-- Top Showcase Header -->
           <div class="flex flex-wrap items-center justify-between px-5 py-3.5 bg-gradient-to-b from-black/85 to-transparent z-20 gap-3">
             <div>
               <div class="text-[11px] uppercase tracking-widest text-stone-400">${escapeHtml(studio.name)} • Slideshow Showcase</div>
@@ -1831,29 +1818,22 @@
             </div>
 
             <div class="flex items-center gap-2">
-              <!-- Speed Selector -->
               <div class="hidden sm:inline-flex items-center rounded-full bg-white/10 p-0.5 text-xs">
                 ${[3, 5, 8].map(sec => `
                   <button onclick="setSlideshowSpeed(${sec})" class="px-2.5 py-1 rounded-full transition ${ui.slideshowIntervalSec === sec ? 'bg-white text-stone-900 font-medium' : 'text-stone-300'}">${sec}วิ</button>
                 `).join('')}
               </div>
 
-              <!-- Play / Pause -->
               <button id="slideshow-play-btn" onclick="toggleSlideshowPlay()" class="px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-xs font-medium flex items-center gap-1.5 transition">
                 <span>${ui.slideshowPlaying ? '⏸ หยุดชั่วคราว' : '▶ เล่นต่อ'}</span>
               </button>
 
-              <button onclick="stopSlideshow()" class="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-base transition">
-                ✕
-              </button>
+              <button onclick="stopSlideshow()" class="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-base transition">✕</button>
             </div>
           </div>
 
-          <!-- Main Slide Stage (In-place Crossfade Target) -->
           <div class="relative flex-1 flex items-center justify-center px-4 sm:px-16 overflow-hidden">
-            <button onclick="stepSlideshow(-1); resetSlideshowTimer();" class="absolute left-3 sm:left-6 z-20 w-11 h-11 rounded-full bg-white/15 hover:bg-white/30 backdrop-blur-md flex items-center justify-center text-2xl transition">
-              ‹
-            </button>
+            <button onclick="stepSlideshow(-1); resetSlideshowTimer();" class="absolute left-3 sm:left-6 z-20 w-11 h-11 rounded-full bg-white/15 hover:bg-white/30 backdrop-blur-md flex items-center justify-center text-2xl transition">‹</button>
 
             <div class="text-center max-w-full">
               <img
@@ -1870,17 +1850,13 @@
               </div>
             </div>
 
-            <button onclick="stepSlideshow(1); resetSlideshowTimer();" class="absolute right-3 sm:right-6 z-20 w-11 h-11 rounded-full bg-white/15 hover:bg-white/30 backdrop-blur-md flex items-center justify-center text-2xl transition">
-              ›
-            </button>
+            <button onclick="stepSlideshow(1); resetSlideshowTimer();" class="absolute right-3 sm:right-6 z-20 w-11 h-11 rounded-full bg-white/15 hover:bg-white/30 backdrop-blur-md flex items-center justify-center text-2xl transition">›</button>
           </div>
 
-          <!-- Bottom Bar -->
           <div class="px-5 py-3 text-xs text-stone-400">
             เลื่อนซ้าย-ขวาได้อิสระ • สแกน QR มุมขวาล่างเพื่อรับภาพที่กำลังแสดงอยู่
           </div>
 
-          <!-- BOTTOM-RIGHT LIVE QR CARD -->
           <div class="fixed bottom-4 right-4 z-30">
             ${ui.qrMinimized ? `
               <button onclick="ui.qrMinimized=false; render();" class="px-3.5 py-2.5 rounded-2xl bg-white text-stone-900 shadow-2xl flex items-center gap-2 text-xs font-semibold">
@@ -1921,11 +1897,10 @@
 
       return `
         <div class="max-w-6xl mx-auto px-4 sm:px-8 py-8">
-          <!-- Studio Header Card -->
           <div class="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-stone-200/80 mb-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div>
               <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-stone-100 text-stone-700 text-xs font-medium mb-2">
-                <span>${studio.provider === 'google' ? 'Google Account' : 'Studio Account'}</span>
+                <span>${sb ? 'Supabase Cloud Sync' : 'Local Preview Mode'}</span>
                 <span>•</span>
                 <span>${escapeHtml(studio.email)}</span>
               </div>
@@ -1946,7 +1921,6 @@
             </div>
           </div>
 
-          <!-- Quota Usage Banner -->
           <div class="bg-white rounded-2xl p-5 border border-stone-200/80 mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div class="flex-1">
               <div class="flex items-center justify-between text-xs sm:text-sm font-medium mb-2">
@@ -1966,7 +1940,6 @@
             ` : ''}
           </div>
 
-          <!-- Albums Grid -->
           <h2 class="text-lg font-semibold text-stone-800 mb-4">อัลบั้มส่งงานของสตูดิโอ (${myAlbums.length})</h2>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             ${myAlbums.map(alb => `
@@ -2013,7 +1986,6 @@
 
       return `
         <div class="max-w-7xl mx-auto px-4 sm:px-6 py-6">
-          <!-- Editor Top Bar -->
           <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
             <div class="flex items-center gap-3">
               <button onclick="state.activeView='dashboard'; render();" class="px-3 py-1.5 rounded-xl border border-stone-300 bg-white text-xs font-medium hover:bg-stone-50">
@@ -2021,7 +1993,7 @@
               </button>
               <div>
                 <h1 class="text-base sm:text-lg font-semibold text-stone-900">ปรับแต่งอัลบั้ม: ${escapeHtml(album.title)}</h1>
-                <p class="text-xs text-stone-500">เปลี่ยนแปลงได้อิสระ บันทึกอัตโนมัติทันที</p>
+                <p class="text-xs text-stone-500">${sb ? 'ซิงก์ข้อมูลลงฐานข้อมูล Cloud อัตโนมัติ' : 'บันทึกในเบราว์เซอร์อัตโนมัติ'}</p>
               </div>
             </div>
             <div class="flex items-center gap-2">
@@ -2035,9 +2007,7 @@
           </div>
 
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <!-- LEFT: CONTROLS PANEL (7 cols) -->
             <div class="lg:col-span-7 bg-white rounded-3xl border border-stone-200/80 shadow-sm overflow-hidden">
-              <!-- Editor Sub-tabs -->
               <div class="flex border-b border-stone-200 bg-stone-50/70 overflow-x-auto no-scrollbar">
                 ${[
                   { id: 'general', label: '1. ข้อมูลทั่วไป & หน้าปก' },
@@ -2079,7 +2049,6 @@
                     </div>
                   </div>
 
-                  <!-- Toggle Favorite Summary Banner -->
                   <div class="flex items-center justify-between p-4 rounded-2xl bg-stone-50 border border-stone-200">
                     <div>
                       <div class="text-sm font-semibold text-stone-900">แสดงแถบสรุปและปุ่มคัดลอกรูปที่กดถูกใจ</div>
@@ -2140,11 +2109,10 @@
                 ` : ''}
 
                 ${ui.editorTab === 'photos' ? `
-                  <!-- Resolution / File Size Selector -->
                   <div class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
                       <div>
-                        <div class="text-xs font-semibold text-stone-900">เลือกขนาดความละเอียดไฟล์ JPG ตอนอัปโหลด</div>
+                        <div class="text-xs font-semibold text-stone-900">เลือกขนาดความละเอียดไฟล์ JPG ตอนนำเข้า</div>
                         <p class="text-[11px] text-stone-600">รองรับเฉพาะไฟล์ <strong>.JPG / .JPEG</strong> เท่านั้น</p>
                       </div>
                       <select onchange="ui.uploadResolution=this.value; render();" class="px-3 py-2 rounded-xl border border-stone-300 bg-white text-xs font-medium text-stone-900">
@@ -2154,14 +2122,8 @@
                         <option value="1100" ${ui.uploadResolution === '1100' ? 'selected' : ''}>1100px (ประหยัดพื้นที่ / โหลดไว)</option>
                       </select>
                     </div>
-                    ${ui.uploadResolution === 'full' ? `
-                      <p class="text-[11px] text-amber-800 bg-amber-100/80 px-3 py-1.5 rounded-lg">
-                        โหมดไฟล์เต็มจะไม่อัดภาพเลย หากอัปโหลดจำนวนหลายสิบใบแนะนำให้นำเข้าผ่านลิงก์ Google Drive ด้านล่าง เพื่อไม่ให้เต็มพื้นที่เบราว์เซอร์ครับ
-                      </p>
-                    ` : ''}
                   </div>
 
-                  <!-- Google Drive Importer -->
                   <div class="p-4 rounded-2xl bg-stone-50 border border-stone-200 space-y-3">
                     <div class="flex items-center justify-between">
                       <div class="text-sm font-semibold text-stone-900">นำเข้ารูปจาก Google Drive (วางลิงก์แชร์ได้ทีละหลายรูป)</div>
@@ -2211,7 +2173,6 @@
                     ` : ''}
                   </div>
 
-                  <!-- Existing Photos List -->
                   <div class="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
                     ${album.photos.map(p => `
                       <div class="flex items-center gap-3 p-2.5 rounded-2xl border border-stone-200 bg-white">
@@ -2286,7 +2247,7 @@
               </div>
             </div>
 
-            <!-- RIGHT: LIVE RESPONSIVE PREVIEW (5 cols) -->
+            <!-- LIVE PREVIEW -->
             <div class="lg:col-span-5 sticky top-20">
               <div class="flex items-center justify-between mb-3">
                 <span class="text-xs font-semibold text-stone-600 uppercase tracking-wider">ตัวอย่างหน้าแสดงผลจริง</span>
@@ -2330,14 +2291,13 @@
     }
 
     // ==========================================
-    // 9. MODALS (AUTH, GOOGLE, ALBUM QR, BRAND, UPGRADE)
+    // 9. MODALS
     // ==========================================
     function renderModals() {
       const album = getActiveAlbum();
       const studio = getCurrentStudio();
       let html = '';
 
-      // 1. Album Share QR Modal
       if (ui.albumQrModalOpen) {
         const shareUrl = buildShareUrl(album.id);
         html += `
@@ -2362,7 +2322,6 @@
         `;
       }
 
-      // 2. Auth Modal (Email + Google)
       if (ui.authModalOpen) {
         html += `
           <div onclick="if(event.target===this){ ui.authModalOpen=false; render(); }" class="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
@@ -2372,8 +2331,7 @@
                 <button onclick="ui.authModalOpen=false; render();" class="w-8 h-8 rounded-full hover:bg-stone-100 flex items-center justify-center">✕</button>
               </div>
 
-              <!-- Google Sign-in Button -->
-              <button onclick="ui.authModalOpen=false; ui.googlePickerOpen=true; render();" class="w-full py-3 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-sm font-medium flex items-center justify-center gap-3 shadow-sm transition mb-4">
+              <button onclick="handleGoogleLoginClick()" class="w-full py-3 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-sm font-medium flex items-center justify-center gap-3 shadow-sm transition mb-4">
                 <svg class="w-5 h-5" viewBox="0 0 24 24"><path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.9 5 12 5z"/><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.7-.2-2.5H12v4.8h6.5c-.3 1.5-1.1 2.8-2.4 3.6l3.7 2.9c2.2-2 3.7-5 3.7-8.8z"/><path fill="#FBBC05" d="M5.3 14.8c-.2-.7-.4-1.5-.4-2.3s.2-1.6.4-2.3L1.6 7.4C.6 9.4 0 11.6 0 14s.6 4.6 1.6 6.6l3.7-2.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.1-6.7-5l-3.7 2.8C3.5 21.4 7.4 24 12 24z"/></svg>
                 <span>ดำเนินการต่อด้วยบัญชี Google</span>
               </button>
@@ -2384,7 +2342,6 @@
                 <div class="flex-grow border-t border-stone-200"></div>
               </div>
 
-              <!-- Tabs -->
               <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-stone-100 mb-4 text-xs font-medium">
                 <button onclick="ui.authTab='login'; render();" class="py-2 rounded-lg transition ${ui.authTab === 'login' ? 'bg-white shadow-sm text-stone-900' : 'text-stone-500'}">เข้าสู่ระบบ</button>
                 <button onclick="ui.authTab='register'; render();" class="py-2 rounded-lg transition ${ui.authTab === 'register' ? 'bg-white shadow-sm text-stone-900' : 'text-stone-500'}">สมัครสตูดิโอใหม่</button>
@@ -2399,14 +2356,14 @@
                 ` : ''}
                 <div>
                   <label class="block text-xs font-medium text-stone-700 mb-1">อีเมล</label>
-                  <input name="email" type="email" required value="${ui.authTab === 'login' ? 'bigboom@studio.com' : ''}" placeholder="studio@example.com" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+                  <input name="email" type="email" required value="${!sb && ui.authTab === 'login' ? 'bigboom@studio.com' : ''}" placeholder="studio@example.com" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
                 </div>
                 <div>
-                  <label class="block text-xs font-medium text-stone-700 mb-1">รหัสผ่าน</label>
-                  <input name="password" type="password" required value="${ui.authTab === 'login' ? '1234' : ''}" placeholder="••••" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+                  <label class="block text-xs font-medium text-stone-700 mb-1">รหัสผ่าน ${sb ? '(อย่างน้อย 6 ตัวอักษร)' : ''}</label>
+                  <input name="password" type="password" required value="${!sb && ui.authTab === 'login' ? '1234' : ''}" placeholder="••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
                 </div>
-                <button type="submit" class="w-full py-3 rounded-xl bg-stone-900 text-white text-sm font-medium hover:bg-stone-800 transition">
-                  ${ui.authTab === 'login' ? 'เข้าสู่ระบบหลังบ้าน' : 'สมัครใช้งานฟรี (สร้างได้ 3 อัลบั้ม)'}
+                <button type="submit" ${ui.authLoading ? 'disabled' : ''} class="w-full py-3 rounded-xl bg-stone-900 text-white text-sm font-medium hover:bg-stone-800 transition">
+                  ${ui.authLoading ? 'กำลังดำเนินการ...' : (ui.authTab === 'login' ? 'เข้าสู่ระบบหลังบ้าน' : 'สมัครใช้งานฟรี (สร้างได้ 3 อัลบั้ม)')}
                 </button>
               </form>
             </div>
@@ -2414,27 +2371,19 @@
         `;
       }
 
-      // 3. Google Account Chooser Simulation Modal
       if (ui.googlePickerOpen) {
         html += `
           <div onclick="if(event.target===this){ ui.googlePickerOpen=false; render(); }" class="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
             <div class="bg-white text-stone-900 rounded-3xl max-w-sm w-full p-6 shadow-2xl">
               <div class="text-center mb-5">
-                <div class="text-sm font-semibold text-stone-800">เลือกบัญชี Google เพื่อเข้าสู่ระบบ</div>
-                <p class="text-xs text-stone-500 mt-1">เพื่อดำเนินการต่อไปยังระบบแกลเลอรี</p>
+                <div class="text-sm font-semibold text-stone-800">เลือกบัญชี Google (โหมดทดสอบ)</div>
+                <p class="text-xs text-stone-500 mt-1">ใส่ Supabase Key เพื่อใช้ Google OAuth จริง</p>
               </div>
               <div class="divide-y divide-stone-100 border border-stone-200 rounded-2xl overflow-hidden mb-4">
-                <button onclick="selectGoogleAccount('blissy.wedding@gmail.com', 'Blissy Wedding')" class="w-full p-3.5 text-left hover:bg-stone-50 flex items-center gap-3 transition">
-                  <span class="w-9 h-9 rounded-full bg-emerald-700 text-white flex items-center justify-center font-semibold text-sm">B</span>
-                  <div>
-                    <div class="text-sm font-medium">Blissy Wedding</div>
-                    <div class="text-xs text-stone-500">blissy.wedding@gmail.com</div>
-                  </div>
-                </button>
                 <button onclick="selectGoogleAccount('new.photographer@gmail.com', 'New Studio')" class="w-full p-3.5 text-left hover:bg-stone-50 flex items-center gap-3 transition">
                   <span class="w-9 h-9 rounded-full bg-amber-700 text-white flex items-center justify-center font-semibold text-sm">N</span>
                   <div>
-                    <div class="text-sm font-medium">บัญชี Google ใหม่ (ตั้งชื่อสตูดิโอเอง)</div>
+                    <div class="text-sm font-medium">บัญชี Google ทดลอง (ตั้งชื่อสตูดิโอเอง)</div>
                     <div class="text-xs text-stone-500">new.photographer@gmail.com</div>
                   </div>
                 </button>
@@ -2445,7 +2394,6 @@
         `;
       }
 
-      // 4. First-time Google Studio Onboarding
       if (ui.googleOnboardingUser) {
         html += `
           <div class="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
@@ -2468,7 +2416,6 @@
         `;
       }
 
-      // 5. Studio Brand Settings Modal (Includes Custom Browser Tab Title)
       if (ui.brandModalOpen && studio) {
         html += `
           <div onclick="if(event.target===this){ ui.brandModalOpen=false; render(); }" class="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
@@ -2520,7 +2467,6 @@
         `;
       }
 
-      // 6. Upgrade Plan Modal
       if (ui.upgradeModalOpen && studio) {
         html += `
           <div onclick="if(event.target===this){ ui.upgradeModalOpen=false; render(); }" class="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
@@ -2528,13 +2474,8 @@
               <div class="w-12 h-12 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center mx-auto mb-3 text-xl">★</div>
               <h3 class="font-serif-display text-2xl font-semibold mb-1">อัปเกรดเป็น Studio Pro</h3>
               <p class="text-xs text-stone-500 mb-5">คุณใช้งานครบโควตาทดลองฟรี 3 อัลบั้มแล้ว ปลดล็อกสร้างอัลบั้มได้ไม่จำกัด พร้อมลิงก์ Google Drive ไม่จำกัดจำนวนภาพ</p>
-              <div class="p-4 rounded-2xl bg-stone-50 border border-stone-200 text-left text-xs space-y-2 mb-5">
-                <div>✓ สร้างอัลบั้มส่งงานลูกค้าได้ไม่จำกัด</div>
-                <div>✓ ปรับแต่งแบรนด์ โทนสี และคอลัมน์ได้ทุกอัลบั้ม</div>
-                <div>✓ ระบบ QR Code รายรูปและโหมดสไลด์พรีวิวเปิดโชว์ในงาน</div>
-              </div>
-              <button onclick="const st=getCurrentStudio(); if(st){ st.plan='pro'; saveState(); } ui.upgradeModalOpen=false; render(); showToast('เปิดใช้งานแพ็กเกจ Studio Pro เรียบร้อย!');" class="w-full py-3 rounded-xl bg-stone-900 text-white text-sm font-medium hover:bg-stone-800 transition">
-                ทดลองเปิดใช้งาน Studio Pro ทันที
+              <button onclick="upgradeStudioToPro()" class="w-full py-3 rounded-xl bg-stone-900 text-white text-sm font-medium hover:bg-stone-800 transition">
+                เปิดใช้งาน Studio Pro ทันที
               </button>
             </div>
           </div>
@@ -2545,7 +2486,7 @@
     }
 
     // ==========================================
-    // 10. MAIN RENDER LOOP & KEYBOARD SHORTCUTS
+    // 10. MAIN RENDER LOOP & INITIALIZATION
     // ==========================================
     function render() {
       const album = getActiveAlbum();
@@ -2573,7 +2514,6 @@
       renderAllQRCodes();
     }
 
-    // Keyboard navigation for Lightbox & Slideshow
     window.addEventListener('keydown', (e) => {
       if (ui.lightboxPhotoId) {
         if (e.key === 'ArrowRight') navigateLightbox(1);
@@ -2587,23 +2527,36 @@
       }
     });
 
-    // Handle URL query params (?album=...&photo=...)
-    (function initFromUrl() {
+    (async function initApp() {
+      render();
       try {
         const params = new URLSearchParams(window.location.search);
         const albParam = params.get('album');
         const photoParam = params.get('photo');
-        if (albParam && state.albums.some(a => a.id === albParam)) {
+
+        if (sb) {
+          const { data: { session } } = await sb.auth.getSession();
+          if (session?.user) {
+            await loadStudioProfileAndAlbums(session.user);
+          }
+          if (albParam) {
+            const fetched = await fetchPublicAlbumFromCloud(albParam);
+            if (fetched) state.activeView = 'gallery';
+          }
+        } else if (albParam && state.albums.some(a => a.id === albParam)) {
           state.activeAlbumId = albParam;
           state.activeView = 'gallery';
         }
+
         if (photoParam) {
           const alb = getActiveAlbum();
           if (alb && alb.photos.some(p => p.id === photoParam)) {
             ui.lightboxPhotoId = photoParam;
           }
         }
-      } catch (e) {}
+      } catch (e) {
+        console.warn('Init warning:', e);
+      }
       render();
     })();
   </script>
