@@ -72,6 +72,7 @@
     const SUPABASE_URL = 'https://znzfhroijgodkewwgzdw.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_oNfgteoQ9XlQW7plckVDjA_G5LWCZZd';
     const GOOGLE_DRIVE_API_KEY = 'AIzaSyAtCoPAMIzE_kS_dG2fWdno-H8AB-Twe1E';
+    const ADMIN_EMAILS = ['bigboom@studio.com'];
 
     const isSupabaseConfigured =
       SUPABASE_URL.startsWith('https://') &&
@@ -140,17 +141,28 @@
       }
     ];
 
+    const DEFAULT_SITE_CONFIG = {
+      heroBadge: 'ระบบแกลเลอรีส่งงานภาพถ่าย & QR Code สำหรับช่างภาพ',
+      heroTitleLine1: 'ส่งงานภาพถ่ายให้ลูกค้า',
+      heroTitleHighlight: 'สแกน QR รับรูปได้ทันที',
+      heroSubtitle: 'สร้างอัลบั้มส่งงานออนไลน์ที่ดูพรีเมียม แยกหมวดหมู่ตามช่วงเวลาหรือผูกโฟลเดอร์ Google Drive แยกแต่ละหัวข้อได้เอง ให้แขกในงานหรือบ่าวสาวสแกน QR เลือกรูปที่ถูกใจ และดาวน์โหลดได้ง่ายบนมือถือ',
+      aboutHeading: 'แนะนำตัวผู้สร้างระบบ & สตูดิโอ',
+      pricingHeading: 'แพ็กเกจและราคาสมัครสมาชิก',
+      pricingSubtitle: 'เริ่มต้นทดลองใช้งานฟรีได้ทันที และอัปเกรดเมื่อต้องการขยายจำนวนอัลบั้มหรือทีมงาน'
+    };
+
     const DEFAULT_DATA = {
       currentUserId: null,
       activeView: 'landing', // 'landing' | 'demo' | 'gallery' | 'dashboard' | 'editor'
       activeAlbumId: DEMO_ALBUM_ID,
+      siteConfig: { ...DEFAULT_SITE_CONFIG },
       studios: [
         {
           id: 'studio-bigboom',
           name: 'BIG BOOM STUDIO',
           customSiteTitle: '',
           tagline: 'Capturing Timeless Moments • Wedding, Event & Graduation Photography',
-          bio: 'ผมบิ๊ก (พัลลภ แจ้งไพร) ช่างภาพและช่างวิดีโออิสระ ประสบการณ์กว่า 5 ปี ประจำอยู่แถวบางแสน ชลบุรี และรับงานทั่วประเทศ ทั้งงานแต่งงาน งานเลี้ยงอีเวนต์ งานรับปริญญา และงานสำคัญต่างๆ ระบบนี้สร้างขึ้นจากหน้างานจริงเพื่อให้ส่งรูปและให้แขกสแกน QR รับรูปได้ไว ไม่สะดุด',
+          bio: '',
           email: 'bigboom@studio.com',
           password: '1234',
           provider: 'email',
@@ -253,6 +265,7 @@
               if (!a.categoryFolders || typeof a.categoryFolders !== 'object') a.categoryFolders = {};
             });
             if (!parsed.activeView) parsed.activeView = 'landing';
+            parsed.siteConfig = { ...DEFAULT_SITE_CONFIG, ...(parsed.siteConfig || {}) };
             return parsed;
           }
         }
@@ -596,6 +609,7 @@
       googleOnboardingUser: null,
       albumQrModalOpen: false,
       brandModalOpen: false,
+      siteEditorOpen: false,
       upgradeModalOpen: false,
       selectedPlanId: 'pro',
       editorTab: 'general',
@@ -637,6 +651,34 @@
     // ==========================================
     // 2. HELPER FUNCTIONS
     // ==========================================
+    function isMainAdmin() {
+      const st = getCurrentStudio();
+      if (!st) return false;
+      return st.id === 'studio-bigboom' || ADMIN_EMAILS.includes((st.email || '').toLowerCase());
+    }
+
+    function saveSiteConfigFromForm(e) {
+      e.preventDefault();
+      if (!isMainAdmin()) {
+        showToast('เฉพาะบัญชีแอดมินหลักเท่านั้นที่แก้ไขหน้าเว็บหลักได้ครับ', 'error');
+        return;
+      }
+      const f = e.target;
+      state.siteConfig = {
+        heroBadge: f.heroBadge.value.trim(),
+        heroTitleLine1: f.heroTitleLine1.value.trim(),
+        heroTitleHighlight: f.heroTitleHighlight.value.trim(),
+        heroSubtitle: f.heroSubtitle.value.trim(),
+        aboutHeading: f.aboutHeading.value.trim(),
+        pricingHeading: f.pricingHeading.value.trim(),
+        pricingSubtitle: f.pricingSubtitle.value.trim()
+      };
+      ui.siteEditorOpen = false;
+      saveState();
+      render();
+      showToast('อัปเดตข้อมูลหน้าเว็บหลักเรียบร้อยแล้ว!');
+    }
+
     function goToLanding() {
       state.activeView = 'landing';
       ui.selectedCategory = 'ALL';
@@ -1891,6 +1933,7 @@
     function renderLandingPage() {
       const demoAlbum = state.albums.find(a => a.id === DEMO_ALBUM_ID) || state.albums[0];
       const studio = getAlbumStudio(demoAlbum);
+      const cfg = { ...DEFAULT_SITE_CONFIG, ...(state.siteConfig || {}) };
 
       return `
         <!-- 1. HERO LANDING -->
@@ -1899,14 +1942,14 @@
             <div class="lg:col-span-7 space-y-5">
               <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-medium border" style="background-color: var(--surface-color); border-color: var(--border-color);">
                 <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                <span>ระบบแกลเลอรีส่งงานภาพถ่าย & QR Code สำหรับช่างภาพ</span>
+                <span>${escapeHtml(cfg.heroBadge)}</span>
               </div>
               <h1 class="font-serif-display text-4xl sm:text-6xl font-semibold leading-[1.08]">
-                ส่งงานภาพถ่ายให้ลูกค้า <br class="hidden sm:inline" />
-                <span style="color: var(--accent-color);">สแกน QR รับรูปได้ทันที</span>
+                ${escapeHtml(cfg.heroTitleLine1)} <br class="hidden sm:inline" />
+                <span style="color: var(--accent-color);">${escapeHtml(cfg.heroTitleHighlight)}</span>
               </h1>
               <p class="text-sm sm:text-base opacity-80 leading-relaxed max-w-2xl">
-                สร้างอัลบั้มส่งงานออนไลน์ที่ดูพรีเมียม แยกหมวดหมู่ตามช่วงเวลาหรือผูกโฟลเดอร์ Google Drive แยกแต่ละหัวข้อได้เอง ให้แขกในงานหรือบ่าวสาวสแกน QR เลือกรูปที่ถูกใจ และดาวน์โหลดได้ง่ายบนมือถือ
+                ${escapeHtml(cfg.heroSubtitle)}
               </p>
               <div class="flex flex-wrap items-center gap-3 pt-2">
                 <button onclick="openDemoGallery()" class="px-6 py-3 rounded-full text-white text-sm font-medium shadow-lg hover:opacity-95 transition flex items-center gap-2" style="background-color: var(--accent-color);">
@@ -1994,10 +2037,8 @@
             </div>
             <div class="md:col-span-8 space-y-3">
               <p class="text-xs uppercase tracking-[0.2em] opacity-60">ABOUT THE CREATOR & STUDIO</p>
-              <h2 class="font-serif-display text-3xl sm:text-4xl font-semibold">แนะนำตัวผู้สร้างระบบ & สตูดิโอ</h2>
-              <p class="text-sm leading-relaxed opacity-85">
-                ${escapeHtml(studio.bio || 'ช่างภาพและช่างวิดีโออิสระที่ทำงานหน้างานจริงทั้งงานแต่งงาน งานอีเวนต์ และงานรับปริญญา ออกแบบระบบนี้ขึ้นเพื่อให้งานส่งรูปและแชร์ภาพให้ลูกค้าหรือแขกในงานทำได้สะดวก รวดเร็ว และดูเป็นมืออาชีพ')}
-              </p>
+              <h2 class="font-serif-display text-3xl sm:text-4xl font-semibold">${escapeHtml(cfg.aboutHeading)}</h2>
+              <p class="text-sm leading-relaxed opacity-85">${escapeHtml(studio.bio || '')}</p>
               <div class="pt-2 flex flex-wrap gap-4 text-xs sm:text-sm opacity-80">
                 ${studio.contactLine ? `<span>LINE: <strong>${escapeHtml(studio.contactLine)}</strong></span>` : ''}
                 ${studio.contactIg ? `<span>IG: <strong>${escapeHtml(studio.contactIg)}</strong></span>` : ''}
@@ -2011,8 +2052,8 @@
         <section id="pricing-section" class="max-w-7xl mx-auto px-4 sm:px-8 py-14 sm:py-20">
           <div class="text-center max-w-2xl mx-auto mb-10">
             <p class="text-xs uppercase tracking-[0.2em] opacity-60 mb-2">SUBSCRIPTION PLANS</p>
-            <h2 class="font-serif-display text-3xl sm:text-4xl font-semibold">แพ็กเกจและราคาสมัครสมาชิก</h2>
-            <p class="text-xs sm:text-sm opacity-75 mt-2">เริ่มต้นทดลองใช้งานฟรีได้ทันที และอัปเกรดเมื่อต้องการขยายจำนวนอัลบั้มหรือทีมงาน</p>
+            <h2 class="font-serif-display text-3xl sm:text-4xl font-semibold">${escapeHtml(cfg.pricingHeading)}</h2>
+            <p class="text-xs sm:text-sm opacity-75 mt-2">${escapeHtml(cfg.pricingSubtitle)}</p>
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
@@ -2537,6 +2578,11 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5">
+              ${isMainAdmin() ? `
+                <button onclick="ui.siteEditorOpen=true; render();" class="px-4 py-2.5 rounded-xl bg-amber-700 text-white text-xs sm:text-sm font-medium shadow-sm hover:bg-amber-800 transition">
+                  ⚙ แก้ไขหน้าเว็บหลัก
+                </button>
+              ` : ''}
               <button onclick="ui.brandModalOpen=true; render();" class="px-4 py-2.5 rounded-xl border border-stone-300 text-xs sm:text-sm font-medium hover:bg-stone-50 transition">
                 ตั้งค่าแบรนด์ & แนะนำตัว
               </button>
@@ -3049,10 +3095,67 @@
     // ==========================================
     // 9. MODALS
     // ==========================================
+    function renderMainAdminModal() {
+      if (!ui.siteEditorOpen || !isMainAdmin()) return '';
+      const cfg = { ...DEFAULT_SITE_CONFIG, ...(state.siteConfig || {}) };
+      return `
+        <div onclick="if(event.target===this){ ui.siteEditorOpen=false; render(); }" class="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+          <div class="bg-white text-stone-900 rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-4">
+              <div>
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded-full">Main Admin Only</span>
+                <h3 class="font-serif-display text-2xl font-semibold mt-1">แก้ไขหน้าเว็บหลัก (Landing & Pricing)</h3>
+              </div>
+              <button onclick="ui.siteEditorOpen=false; render();" class="w-8 h-8 rounded-full hover:bg-stone-100 flex items-center justify-center">✕</button>
+            </div>
+
+            <form onsubmit="saveSiteConfigFromForm(event)" class="space-y-3.5 text-sm">
+              <div>
+                <label class="block text-xs font-semibold text-stone-700 mb-1">ป้ายหัวข้อด้านบน (Badge)</label>
+                <input name="heroBadge" type="text" value="${escapeHtml(cfg.heroBadge)}" class="w-full px-3.5 py-2 rounded-xl border border-stone-300" />
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-stone-700 mb-1">พาดหัวบรรทัดแรก</label>
+                  <input name="heroTitleLine1" type="text" value="${escapeHtml(cfg.heroTitleLine1)}" class="w-full px-3.5 py-2 rounded-xl border border-stone-300" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-stone-700 mb-1">คำเน้นสีไฮไลต์</label>
+                  <input name="heroTitleHighlight" type="text" value="${escapeHtml(cfg.heroTitleHighlight)}" class="w-full px-3.5 py-2 rounded-xl border border-stone-300" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-stone-700 mb-1">คำอธิบายหน้าแรก</label>
+                <textarea name="heroSubtitle" rows="3" class="w-full px-3.5 py-2 rounded-xl border border-stone-300">${escapeHtml(cfg.heroSubtitle)}</textarea>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-stone-700 mb-1">หัวข้อส่วนแนะนำตัว</label>
+                <input name="aboutHeading" type="text" value="${escapeHtml(cfg.aboutHeading)}" class="w-full px-3.5 py-2 rounded-xl border border-stone-300" />
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-stone-700 mb-1">หัวข้อส่วนราคาสมัคร</label>
+                  <input name="pricingHeading" type="text" value="${escapeHtml(cfg.pricingHeading)}" class="w-full px-3.5 py-2 rounded-xl border border-stone-300" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-stone-700 mb-1">คำอธิบายส่วนราคาสมัคร</label>
+                  <input name="pricingSubtitle" type="text" value="${escapeHtml(cfg.pricingSubtitle)}" class="w-full px-3.5 py-2 rounded-xl border border-stone-300" />
+                </div>
+              </div>
+              <div class="pt-3 flex justify-end gap-2">
+                <button type="button" onclick="ui.siteEditorOpen=false; render();" class="px-4 py-2 rounded-xl text-xs font-medium text-stone-600 hover:bg-stone-100">ยกเลิก</button>
+                <button type="submit" class="px-5 py-2 rounded-xl bg-stone-900 text-white text-xs font-medium">บันทึกหน้าเว็บหลัก</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
     function renderModals() {
       const album = getActiveAlbum();
       const studio = getCurrentStudio();
-      let html = '';
+      let html = renderMainAdminModal();
 
       if (ui.albumQrModalOpen) {
         const shareUrl = buildShareUrl(album.id);
