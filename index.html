@@ -229,7 +229,7 @@
       };
     }
 
-    function mapAlbumFromDb(row) {
+   function mapAlbumFromDb(row) {
       return {
         id: row.id,
         studioId: row.studio_id,
@@ -245,7 +245,9 @@
         favoriteBtnText: row.favorite_btn_text || 'รูปที่ถูกใจ',
         downloadBtnText: row.download_btn_text || 'ดาวน์โหลดรูปนี้',
         theme: row.theme || THEME_PRESETS.ivory,
-        photos: Array.isArray(row.photos) ? row.photos : []
+        photos: Array.isArray(row.photos) ? row.photos : [],
+        driveFolderId: row.drive_folder_id || '',
+        autoSyncDrive: row.auto_sync_drive ?? false
       };
     }
 
@@ -266,10 +268,62 @@
         download_btn_text: album.downloadBtnText,
         theme: album.theme,
         photos: album.photos,
+        drive_folder_id: album.driveFolderId || '',
+        auto_sync_drive: album.autoSyncDrive ?? false,
         updated_at: new Date().toISOString()
       };
     }
+    
+   function extractDriveFolderId(url) {
+      if (!url) return '';
+      const match = url.trim().match(/\/folders\/([a-zA-Z0-9_-]{15,})/) || url.trim().match(/^([a-zA-Z0-9_-]{25,})$/);
+      return match ? match[1] : '';
+    }
 
+    let isCheckingFolder = false;
+    async function syncGoogleDriveFolderNow(silent = false) {
+      if (isCheckingFolder) return;
+      const album = getActiveAlbum();
+      if (!album || !album.driveFolderId) {
+        if (!silent) showToast('กรุณาวางลิงก์โฟลเดอร์ Google Drive ก่อนครับ', 'error');
+        return;
+      }
+      if (!GOOGLE_DRIVE_API_KEY || GOOGLE_DRIVE_API_KEY.includes('วาง_')) {
+        if (!silent) showToast('ยังไม่ได้ใส่ GOOGLE_DRIVE_API_KEY ในโค้ดครับ', 'error');
+        return;
+      }
+
+      isCheckingFolder = true;
+      try {
+        const query = encodeURIComponent(`'\${album.driveFolderId}' in parents and mimeType contains 'image/' and trashed = false`);
+        const apiUrl = `https://www.googleapis.com/drive/v3/files?q=\${query}&fields=files(id,name,createdTime)&orderBy=createdTime desc&pageSize=200&key=${GOOGLE_DRIVE_API_KEY}`; const res = await fetch(apiUrl); const data = await res.json();  if (data.error) throw new Error(data.error.message \vert{}\vert{} 'ไม่สามารถอ่านโฟลเดอร์ Drive ได้');  const files = data.files \vert{}\vert{} []; const existingIds = new Set(album.photos.map(p => p.driveFileId \vert{}\vert{} p.id)); const defaultCat = ui.driveTargetCategory \vert{}\vert{} album.categories[0] \vert{}\vert{} 'ทั่วไป'; let addedCount = 0;  files.reverse().forEach(f => { if (!existingIds.has(f.id)) { album.photos.unshift({ id: 'drv-' + f.id, driveFileId: f.id, url: getDrivePreviewUrl(f.id, ui.uploadResolution \vert{}\vert{} '2048'), fallbackUrl: getDriveFallbackUrl(f.id, ui.uploadResolution \vert{}\vert{} '2048'), caption: f.name.replace(/\.[^/.]+$/, ''), category: defaultCat, timestamp: f.createdTime \vert{}\vert{} new Date().toISOString(), liked: false }); addedCount++; } });  if (addedCount > 0) { saveState(); render(); showToast(`ซิงก์ภาพใหม่เข้ามาเพิ่ม ${addedCount} รูป!`);
+        } else if (!silent) {
+          showToast(`ตรวจสอบแล้ว: มีครบทั้งหมด ${files.length} รูป (ยังไม่มีภาพใหม่)`); } } catch (err) { if (!silent) showToast(err.message, 'error'); } finally { isCheckingFolder = false; } } ```  #### จุดที่ 3: เพิ่มกล่องเชื่อมต่อโฟลเดอร์ & สวิตช์เช็กภาพเรียลไทม์ ในแท็บ 3 ค้นหา `${ui.editorTab === 'photos' ? \`` แล้วเพิ่มกล่องเชื่อมต่อโฟลเดอร์ไว้ด้านบนสุดของแท็บนี้:
+```html
+                  <div class="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200 space-y-3">
+                    <div class="flex items-center justify-between">
+                      <div>
+                        <div class="text-sm font-semibold text-emerald-950">เชื่อมต่อโฟลเดอร์ Google Drive (ดึงภาพอัตโนมัติแบบเรียลไทม์)</div>
+                        <p class="text-[11px] text-emerald-800">วางลิงก์โฟลเดอร์ที่ตั้งแชร์ "ทุกคนที่มีลิงก์" ระบบจะคอยดึงภาพใหม่ทุก 10 วินาที</p>
+                      </div>
+                      <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                        <input type="checkbox" ${album.autoSyncDrive ? 'checked' : ''} onchange="updateAlbumField('autoSyncDrive', this.checked); if(this.checked) syncGoogleDriveFolderNow(false);" class="sr-only peer">
+                        <div class="w-11 h-6 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                      </label>
+                    </div>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        value="${album.driveFolderId ? 'https://drive.google.com/drive/folders/' + album.driveFolderId : ''}"
+                        onchange="const fid = extractDriveFolderId(this.value); updateAlbumField('driveFolderId', fid); if(fid) syncGoogleDriveFolderNow(false);"
+                        placeholder="วางลิงก์โฟลเดอร์ เช่น https://drive.google.com/drive/folders/1AbCdEf..."
+                        class="flex-1 px-3.5 py-2 rounded-xl border border-emerald-300 bg-white text-xs font-mono"
+                      />
+                      <button type="button" onclick="syncGoogleDriveFolderNow(false)" class="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-medium hover:bg-emerald-800 shrink-0">
+                        เช็กภาพใหม่ตอนนี้
+                      </button>
+                    </div>
+                  </div>
     async function syncActiveAlbumToCloud() {
       if (!sb) return;
       const album = getActiveAlbum();
@@ -2559,6 +2613,23 @@
         console.warn('Init warning:', e);
       }
       render();
+
+      // เช็กภาพใหม่จากโฟลเดอร์ Drive และซิงก์อัลบั้มจาก Supabase ทุก 10 วินาที
+      setInterval(async () => {
+        const alb = getActiveAlbum();
+        if (!alb) return;
+        if (alb.autoSyncDrive && alb.driveFolderId) {
+          await syncGoogleDriveFolderNow(true);
+        }
+        if (sb && state.activeView === 'gallery') {
+          const oldLen = alb.photos.length;
+          await fetchPublicAlbumFromCloud(alb.id);
+          const updatedAlb = getActiveAlbum();
+          if (updatedAlb && updatedAlb.photos.length !== oldLen) {
+            render();
+          }
+        }
+      }, 10000);
     })();
   </script>
 </body>
