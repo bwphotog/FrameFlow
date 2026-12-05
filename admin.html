@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="X-Content-Type-Options" content="nosniff" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <title>FrameFlow Admin — ศูนย์ควบคุมระบบหลัก (/admin)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Prompt:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Prompt', sans-serif; background-color: #f5f3ef; color: #1c1917; }
+    .font-serif-display { font-family: 'Cormorant Garamond', 'Prompt', serif; }
+  </style>
+</head>
+<body class="antialiased min-h-screen">
+  <div id="admin-root"></div>
+
+  <script>
+    // ==========================================
+    // 1. CONFIG & HARDENED HELPERS
+    // ==========================================
+    const STORAGE_KEY = 'lumina_gallery_platform_v3';
+    const LOG_STORAGE_KEY = 'frameflow_admin_logs_v1';
+    const DEMO_ALBUM_ID = 'alb-demo-wedding-01';
+
+    // ตั้งค่า Supabase Project URL และ Public Anon Key
+    // หมายเหตุ: แนะนำให้กำหนด Role แอดมินใน Supabase table `admin_users` + RLS แทนการพึ่งพาฝั่ง Client อย่างเดียว
+    const SUPABASE_URL = 'https://znzfhroijgodkewwgzdw.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_oNfgteoQ9XlQW7plckVDjA_G5LWCZZd';
+
+    const sb = (
+      SUPABASE_URL.startsWith('https://') &&
+      SUPABASE_ANON_KEY.length > 20 &&
+      !SUPABASE_URL.includes('YOUR_SUPABASE')
+    )
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+      : null;
+
+    const DEFAULT_SITE_CONFIG = {
+      surfaceMode: 'light',
+      showCreatorBio: false,
+      showPoweredBy: true,
+      poweredByText: 'Powered by FrameFlow',
+      heroBadge: 'ระบบแกลเลอรีส่งงานภาพถ่าย & QR Code สำหรับช่างภาพ',
+      heroTitleLine1: 'ส่งงานภาพถ่ายให้ลูกค้า',
+      heroTitleHighlight: 'สแกน QR รับรูปได้ทันที',
+      heroSubtitle: 'สร้างอัลบั้มส่งงานออนไลน์ที่ดูพรีเมียม แยกหมวดหมู่ตามช่วงเวลาหรือผูกโฟลเดอร์ Google Drive แยกแต่ละหัวข้อได้เอง',
+      aboutHeading: 'แนะนำตัวผู้สร้างระบบ & สตูดิโอ',
+      pricingHeading: 'แพ็กเกจและราคาสมัครสมาชิก',
+      pricingSubtitle: 'เริ่มต้นทดลองใช้งานฟรีได้ทันที และอัปเกรดเมื่อต้องการขยายจำนวนอัลบั้มหรือทีมงาน'
+    };
+
+    function sanitizeUrl(raw, fallback = '') {
+      const val = String(raw || '').trim();
+      if (!val) return fallback;
+      if (val.startsWith('data:image/jpeg;base64,') || val.startsWith('data:image/jpg;base64,')) {
+        return val;
+      }
+      try {
+        const u = new URL(val, window.location.origin);
+        if (u.protocol === 'https:' || u.protocol === 'http:') return u.href;
+      } catch (_) {}
+      return fallback;
+    }
+
+    function sanitizeId(raw) {
+      return String(raw || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+    }
+
+    function esc(v) {
+      return String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    let adminState = {
+      authenticated: false,
+      authEmail: '',
+      authRole: 'guest',
+      failedAttempts: 0,
+      lockUntil: 0,
+      tab: 'overview',
+      searchQuery: '',
+      data: loadSharedData(),
+      auditLogs: loadAuditLogs()
+    };
+
+    function loadSharedData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            parsed.siteConfig = { ...DEFAULT_SITE_CONFIG, ...(parsed.siteConfig || {}) };
+            parsed.studios = Array.isArray(parsed.studios) ? parsed.studios : [];
+            parsed.albums = Array.isArray(parsed.albums) ? parsed.albums : [];
+            return parsed;
+          }
+        }
+      } catch (_) {}
+      return {
+        currentUserId: null,
+        activeView: 'landing',
+        activeAlbumId: DEMO_ALBUM_ID,
+        siteConfig: { ...DEFAULT_SITE_CONFIG },
+        studios: [],
+        albums: []
+      };
+    }
+
+    function loadAuditLogs() {
+      try {
+        const logs = JSON.parse(localStorage.getItem(LOG_STORAGE_KEY) || '[]');
+        return Array.isArray(logs) ? logs : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function appendLog(action) {
+      const entry = {
+        time: new Date().toLocaleString('th-TH'),
+        actor: adminState.authEmail || 'admin',
+        role: adminState.authRole || 'admin',
+        action: String(action || '').slice(0, 200)
+      };
+      adminState.auditLogs = [entry, ...adminState.auditLogs].slice(0, 50);
+      try {
+        localStorage.setItem(LOG_STORAGE_KEY, JSON.stringify(adminState.auditLogs));
+      } catch (_) {}
+    }
+
+    function saveSharedData(logMessage = '') {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(adminState.data));
+      } catch (_) {
+        showToast('บันทึกข้อมูลไม่สำเร็จ อาจเพราะพื้นที่ LocalStorage เต็ม', 'error');
+        return false;
+      }
+      if (logMessage) appendLog(logMessage);
+      renderAdmin();
+      return true;
+    }
+
+    function showToast(msg, type = 'info') {
+      const old = document.getElementById('admin-toast');
+      if (old) old.remove();
+      const div = document.createElement('div');
+      div.id = 'admin-toast';
+      div.className = `fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl text-xs font-medium shadow-lg text-white ${type === 'error' ? 'bg-red-600' : 'bg-stone-900'}`;
+      div.textContent = String(msg || '');
+      document.body.appendChild(div);
+      setTimeout(() => div.remove(), 3000);
+    }
+
+    // ==========================================
+    // 2. ADMIN AUTH (SUPABASE + ROLE CHECK)
+    // ==========================================
+    async function verifyAdminRoleFromSupabase(user) {
+      if (!sb || !user) return false;
+      try {
+        const { data, error } = await sb
+          .from('admin_users')
+          .select('role')
+          .eq('email', (user.email || '').toLowerCase())
+          .maybeSingle();
+        if (!error && data && (data.role === 'admin' || data.role === 'super_admin')) {
+          adminState.authRole = data.role;
+          return true;
+        }
+      } catch (_) {}
+      // Fallback: check user_metadata.role if admin_users table is not yet created
+      const metaRole = user.user_metadata?.role || user.app_metadata?.role;
+      if (metaRole === 'admin' || metaRole === 'super_admin') {
+        adminState.authRole = metaRole;
+        return true;
+      }
+      return false;
+    }
+
+    async function handleAdminLogin(e) {
+      e.preventDefault();
+      const now = Date.now();
+      if (adminState.lockUntil > now) {
+        const sec = Math.ceil((adminState.lockUntil - now) / 1000);
+        showToast(`ลองเข้าสู่ระบบผิดหลายครั้ง กรุณารอ ${sec} วินาที`, 'error');
+        return;
+      }
+
+      const email = e.target.email.value.trim().toLowerCase();
+      const pass = e.target.pass.value;
+
+      if (!sb) {
+        showToast('กรุณาเชื่อมต่อ Supabase Auth ก่อนใช้งาน /admin ในโปรดักชัน', 'error');
+        return;
+      }
+
+      const { data, error } = await sb.auth.signInWithPassword({ email, password: pass });
+      if (error || !data?.user) {
+        adminState.failedAttempts += 1;
+        if (adminState.failedAttempts >= 5) {
+          adminState.lockUntil = Date.now() + 60_000;
+          adminState.failedAttempts = 0;
+        }
+        showToast('อีเมลหรือรหัสผ่านไม่ถูกต้อง', 'error');
+        return;
+      }
+
+      const isAdmin = await verifyAdminRoleFromSupabase(data.user);
+      if (!isAdmin) {
+        await sb.auth.signOut();
+        showToast('บัญชีนี้ไม่ได้รับสิทธิ์แอดมินระบบ (/admin)', 'error');
+        return;
+      }
+
+      adminState.failedAttempts = 0;
+      adminState.lockUntil = 0;
+      adminState.authenticated = true;
+      adminState.authEmail = data.user.email;
+      appendLog('เข้าสู่ระบบ /admin สำเร็จ');
+      renderAdmin();
+    }
+
+    async function logoutAdmin() {
+      if (sb) {
+        try { await sb.auth.signOut(); } catch (_) {}
+      }
+      adminState.authenticated = false;
+      adminState.authEmail = '';
+      adminState.authRole = 'guest';
+      renderAdmin();
+    }
+
+    // Restore active Supabase session if already signed in
+    (async function initSession() {
+      if (!sb) return;
+      try {
+        const { data } = await sb.auth.getSession();
+        if (data?.session?.user) {
+          const ok = await verifyAdminRoleFromSupabase(data.session.user);
+          if (ok) {
+            adminState.authenticated = true;
+            adminState.authEmail = data.session.user.email;
+            renderAdmin();
+          }
+        }
+      } catch (_) {}
+    })();
+
+    // ==========================================
+    // 3. ADMIN ACTIONS
+    // ==========================================
+    function updateStudioPlan(rawId, newPlan) {
+      const studioId = sanitizeId(rawId);
+      const allowedPlans = ['free', 'pro', 'agency'];
+      if (!allowedPlans.includes(newPlan)) return;
+      const st = adminState.data.studios.find(s => s.id === studioId);
+      if (!st) return;
+      st.plan = newPlan;
+      saveSharedData(`เปลี่ยนแพ็กเกจของ "${st.name}" เป็น ${newPlan}`);
+      showToast(`อัปเดตแพ็กเกจ ${st.name} เป็น ${newPlan} แล้ว`);
+    }
+
+    function updateStudioQuota(rawId, quotaVal) {
+      const studioId = sanitizeId(rawId);
+      const st = adminState.data.studios.find(s => s.id === studioId);
+      if (!st) return;
+      const n = Math.max(0, Math.min(999, Math.floor(Number(quotaVal) || 0)));
+      st.freeQuota = n;
+      saveSharedData(`ตั้งโควตาอัลบั้มฟรีของ "${st.name}" เป็น ${n}`);
+      showToast('อัปเดตโควตาแล้ว');
+    }
+
+    function deleteStudioById(rawId) {
+      const studioId = sanitizeId(rawId);
+      const st = adminState.data.studios.find(s => s.id === studioId);
+      if (!st || st.id === 'studio-frameflow') {
+        showToast('ไม่สามารถลบบัญชีระบบหลักได้', 'error');
+        return;
+      }
+      if (!confirm(`ยืนยันลบบัญชี "${st.name}" และอัลบั้มที่เกี่ยวข้อง?`)) return;
+      adminState.data.studios = adminState.data.studios.filter(s => s.id !== studioId);
+      adminState.data.albums = adminState.data.albums.filter(a => a.studioId !== studioId);
+      saveSharedData(`ลบบัญชีสตูดิโอ "${st.name}" (${studioId})`);
+      showToast('ลบบัญชีเรียบร้อยแล้ว');
+    }
+
+    function deleteAlbumById(rawId) {
+      const albumId = sanitizeId(rawId);
+      if (albumId === DEMO_ALBUM_ID) {
+        showToast('ไม่สามารถลบอัลบั้มเดโม่หลักได้', 'error');
+        return;
+      }
+      const alb = adminState.data.albums.find(a => a.id === albumId);
+      if (!alb || !confirm(`ยืนยันลบอัลบั้ม "${alb.title}"?`)) return;
+      adminState.data.albums = adminState.data.albums.filter(a => a.id !== albumId);
+      if (adminState.data.activeAlbumId === albumId) {
+        adminState.data.activeAlbumId = DEMO_ALBUM_ID;
+      }
+      saveSharedData(`ลบอัลบั้ม "${alb.title}" (${albumId})`);
+      showToast('ลบอัลบั้มแล้ว');
+    }
+
+    function saveGlobalSiteConfig(e) {
+      e.preventDefault();
+      const f = e.target;
+      const prev = adminState.data.siteConfig || DEFAULT_SITE_CONFIG;
+      adminState.data.siteConfig = {
+        ...prev,
+        surfaceMode: f.surfaceMode.value === 'dark' ? 'dark' : 'light',
+        showCreatorBio: Boolean(f.showCreatorBio.checked),
+        showPoweredBy: Boolean(f.showPoweredBy.checked),
+        poweredByText: f.poweredByText.value.trim().slice(0, 80) || 'Powered by FrameFlow',
+        heroBadge: f.heroBadge.value.trim().slice(0, 140),
+        heroTitleLine1: f.heroTitleLine1.value.trim().slice(0, 120),
+        heroTitleHighlight: f.heroTitleHighlight.value.trim().slice(0, 120),
+        heroSubtitle: f.heroSubtitle.value.trim().slice(0, 400),
+        aboutHeading: f.aboutHeading.value.trim().slice(0, 120),
+        pricingHeading: f.pricingHeading.value.trim().slice(0, 120),
+        pricingSubtitle: f.pricingSubtitle.value.trim().slice(0, 300)
+      };
+      saveSharedData('บันทึกการตั้งค่าหน้าเว็บหลัก (/admin)');
+      showToast('บันทึกการตั้งค่าหน้าเว็บหลักเรียบร้อยแล้ว');
+    }
+
+    function exportAllJson() {
+      const blob = new Blob([JSON.stringify(adminState.data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `frameflow-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      appendLog('ส่งออกไฟล์สำรองข้อมูล JSON');
+    }
+
+    // ==========================================
+    // 4. RENDER VIEWS
+    // ==========================================
+    function renderLoginScreen() {
+      return `
+        <div class="min-h-screen flex items-center justify-center p-4">
+          <div class="w-full max-w-md bg-white rounded-3xl border border-stone-200 p-7 shadow-xl">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-semibold mb-3">
+              /admin • Protected Control Panel
+            </div>
+            <h1 class="font-serif-display text-3xl font-semibold mb-1">เข้าสู่ระบบแอดมินหลัก</h1>
+            <p class="text-xs text-stone-500 mb-6">ยืนยันตัวตนผ่านบัญชีผู้ดูแลระบบเพื่อจัดการสตูดิโอ แพ็กเกจ และตั้งค่าหน้าเว็บ</p>
+
+            <form onsubmit="handleAdminLogin(event)" class="space-y-4">
+              <div>
+                <label class="block text-xs font-semibold text-stone-700 mb-1">อีเมลแอดมิน</label>
+                <input name="email" type="email" required placeholder="admin@yourdomain.com" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-stone-700 mb-1">รหัสผ่าน</label>
+                <input name="pass" type="password" required placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" autofocus />
+              </div>
+              <button type="submit" class="w-full py-3 rounded-xl bg-stone-900 text-white text-sm font-medium hover:bg-stone-800 transition">
+                ยืนยันตัวตนเข้าสู่ /admin
+              </button>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDashboard() {
+      const d = adminState.data;
+      const cfg = { ...DEFAULT_SITE_CONFIG, ...(d.siteConfig || {}) };
+      const totalPhotos = d.albums.reduce((sum, a) => sum + (Array.isArray(a.photos) ? a.photos.length : 0), 0);
+      const driveLinkedAlbums = d.albums.filter(a => a.driveFolderId || Object.values(a.categoryFolders || {}).some(Boolean)).length;
+      const q = adminState.searchQuery.trim().toLowerCase();
+
+      const filteredStudios = d.studios.filter(s =>
+        !q || (s.name || '').toLowerCase().includes(q) || (s.email || '').toLowerCase().includes(q)
+      );
+      const filteredAlbums = d.albums.filter(a =>
+        !q || (a.title || '').toLowerCase().includes(q) || (a.id || '').toLowerCase().includes(q)
+      );
+
+      return `
+        <header class="sticky top-0 z-30 bg-stone-900 text-white border-b border-stone-800">
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="px-2.5 py-1 rounded-lg bg-amber-500 text-stone-950 text-xs font-bold shrink-0">/admin</span>
+              <span class="font-serif-display text-xl font-semibold truncate">FrameFlow Master Admin</span>
+              <span class="hidden md:inline-block text-[11px] text-stone-400 truncate">(${esc(adminState.authEmail)})</span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button onclick="exportAllJson()" class="px-3 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs font-medium">
+                สำรองข้อมูล (.JSON)
+              </button>
+              <a href="index.html" class="px-3 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs font-medium">
+                ไปหน้าเว็บหลัก ↗
+              </a>
+              <button onclick="logoutAdmin()" class="px-3 py-1.5 rounded-lg bg-rose-600/20 text-rose-200 hover:bg-rose-600/30 text-xs font-medium">
+                ออกจากระบบ
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main class="max-w-7xl mx-auto px-4 sm:px-6 py-7 space-y-6">
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white rounded-2xl border border-stone-200 p-4">
+              <div class="text-xs text-stone-500">สตูดิโอ / ผู้ใช้ทั้งหมด</div>
+              <div class="text-2xl font-semibold mt-1">${d.studios.length}</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-stone-200 p-4">
+              <div class="text-xs text-stone-500">อัลบั้มทั้งหมด</div>
+              <div class="text-2xl font-semibold mt-1">${d.albums.length}</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-stone-200 p-4">
+              <div class="text-xs text-stone-500">จำนวนรายการภาพรวม</div>
+              <div class="text-2xl font-semibold mt-1">${totalPhotos}</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-stone-200 p-4">
+              <div class="text-xs text-stone-500">อัลบั้มที่ผูก Google Drive</div>
+              <div class="text-2xl font-semibold mt-1">${driveLinkedAlbums}</div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap gap-1.5 bg-white p-1.5 rounded-2xl border border-stone-200">
+              ${[
+                { id: 'overview', label: 'ภาพรวม & บันทึก' },
+                { id: 'studios', label: `สตูดิโอ (${d.studios.length})` },
+                { id: 'albums', label: `อัลบั้ม (${d.albums.length})` },
+                { id: 'site', label: 'แก้ไขทุกหน้า (Landing / Theme)' }
+              ].map(t => `
+                <button onclick="adminState.tab='${t.id}'; renderAdmin();" class="px-3.5 py-2 rounded-xl text-xs font-medium transition ${adminState.tab === t.id ? 'bg-stone-900 text-white' : 'text-stone-600 hover:bg-stone-100'}">
+                  ${t.label}
+                </button>
+              `).join('')}
+            </div>
+
+            <input
+              type="text"
+              value="${esc(adminState.searchQuery)}"
+              oninput="adminState.searchQuery=this.value; renderAdmin();"
+              placeholder="ค้นหาชื่อสตูดิโอ, อีเมล หรือชื่ออัลบั้ม..."
+              class="px-4 py-2 rounded-xl bg-white border border-stone-300 text-xs w-full sm:w-64"
+            />
+          </div>
+
+          ${adminState.tab === 'overview' ? `
+            <div class="bg-white rounded-2xl border border-stone-200 p-5">
+              <h2 class="font-semibold text-base mb-3">บันทึกการทำงานล่าสุด (Audit Log)</h2>
+              ${adminState.auditLogs.length === 0 ? `
+                <p class="text-xs text-stone-500">ยังไม่มีบันทึกการเปลี่ยนแปลงในเครื่องนี้</p>
+              ` : `
+                <div class="divide-y divide-stone-100 text-xs">
+                  ${adminState.auditLogs.map(item => `
+                    <div class="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <span class="font-medium text-stone-800">${esc(item.action)}</span>
+                      <span class="text-stone-400">${esc(item.actor)} • ${esc(item.time)}</span>
+                    </div>
+                  `).join('')}
+                </div>
+              `}
+            </div>
+          ` : ''}
+
+          ${adminState.tab === 'studios' ? `
+            <div class="bg-white rounded-2xl border border-stone-200 overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-stone-50 border-b border-stone-200 text-stone-600">
+                  <tr>
+                    <th class="p-3.5">สตูดิโอ</th>
+                    <th class="p-3.5">อีเมล</th>
+                    <th class="p-3.5">แพ็กเกจ</th>
+                    <th class="p-3.5">โควตาฟรี</th>
+                    <th class="p-3.5 text-right">จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-stone-100">
+                  ${filteredStudios.map(s => {
+                    const safeId = sanitizeId(s.id);
+                    return `
+                      <tr>
+                        <td class="p-3.5 font-semibold">${esc(s.name)}</td>
+                        <td class="p-3.5 text-stone-600">${esc(s.email || '-')}</td>
+                        <td class="p-3.5">
+                          <select onchange="updateStudioPlan('${esc(safeId)}', this.value)" class="px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white">
+                            <option value="free" ${s.plan === 'free' ? 'selected' : ''}>Starter Free</option>
+                            <option value="pro" ${s.plan === 'pro' ? 'selected' : ''}>Studio Pro</option>
+                            <option value="agency" ${s.plan === 'agency' ? 'selected' : ''}>Agency</option>
+                          </select>
+                        </td>
+                        <td class="p-3.5">
+                          <input type="number" min="0" max="999" value="${esc(s.freeQuota ?? 3)}" onchange="updateStudioQuota('${esc(safeId)}', this.value)" class="w-20 px-2.5 py-1.5 rounded-lg border border-stone-300" />
+                        </td>
+                        <td class="p-3.5 text-right">
+                          <button onclick="deleteStudioById('${esc(safeId)}')" class="px-3 py-1 rounded-lg text-red-600 hover:bg-red-50">ลบ</button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          ` : ''}
+
+          ${adminState.tab === 'albums' ? `
+            <div class="bg-white rounded-2xl border border-stone-200 overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-stone-50 border-b border-stone-200 text-stone-600">
+                  <tr>
+                    <th class="p-3.5">ชื่ออัลบั้ม</th>
+                    <th class="p-3.5">รหัสอัลบั้ม</th>
+                    <th class="p-3.5">จำนวนรูป</th>
+                    <th class="p-3.5">PIN</th>
+                    <th class="p-3.5 text-right">จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-stone-100">
+                  ${filteredAlbums.map(a => {
+                    const safeId = sanitizeId(a.id);
+                    return `
+                      <tr>
+                        <td class="p-3.5 font-semibold">${esc(a.title)}</td>
+                        <td class="p-3.5 font-mono text-stone-500">${esc(safeId)}</td>
+                        <td class="p-3.5">${(a.photos || []).length} รูป</td>
+                        <td class="p-3.5">${a.pinCode ? 'มี PIN' : 'สาธารณะ'}</td>
+                        <td class="p-3.5 text-right">
+                          <a href="index.html?album=${encodeURIComponent(safeId)}" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 mr-1">เปิดดู ↗</a>
+                          <button onclick="deleteAlbumById('${esc(safeId)}')" class="px-2.5 py-1 rounded-lg text-red-600 hover:bg-red-50">ลบ</button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          ` : ''}
+
+          ${adminState.tab === 'site' ? `
+            <form onsubmit="saveGlobalSiteConfig(event)" class="bg-white rounded-2xl border border-stone-200 p-6 space-y-4 text-xs">
+              <h2 class="font-semibold text-base">ตั้งค่าหน้าเว็บหลัก (Landing, Theme & Footer)</h2>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block font-semibold mb-1">โทนพื้นหลังระบบ</label>
+                  <select name="surfaceMode" class="w-full px-3.5 py-2 rounded-xl border border-stone-300">
+                    <option value="light" ${cfg.surfaceMode !== 'dark' ? 'selected' : ''}>สว่าง (Light)</option>
+                    <option value="dark" ${cfg.surfaceMode === 'dark' ? 'selected' : ''}>มืด (Dark)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block font-semibold mb-1">ข้อความเครดิตท้ายหน้า</label>
+                  <input name="poweredByText" type="text" value="${esc(cfg.poweredByText)}" class="w-full px-3.5 py-2 rounded-xl border border-stone-300" />
+                </div>
+              </div>
+
+              <div class="flex flex-wrap gap-6 pt-1">
+                <label class="inline-flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" name="showPoweredBy" ${cfg.showPoweredBy !== false ? 'checked' : ''} />
+                  <span>แสดงข้อความเครดิตท้ายหน้า</span>
+                </label>
+                <label class="inline-flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" name="showCreatorBio" ${cfg.showCreatorBio ? 'checked' : ''} />
+                  <span>แสดงบล็อกแนะนำตัวผู้สร้างระบบ</span>
+                </label>
+              </div>
+
+              <div>
+                <label class="block font-semibold mb-1">ป้ายหัวข้อ (Hero Badge)</label>
+                <input name="heroBadge" type="text" value="${esc(cfg.heroBadge)}" class="w-full px-3.5 py-2 rounded-xl border border-stone-300" />
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block font-semibold mb-1">พาดหัวบรรทัดแรก</label>
+                  <input name="heroTitleLine1" type="text" value="${esc(cfg.heroTitleLine1)}" class="w-full px-3.5 py-2 rounded-xl border border-stone-300" />
+                </div>
+                <div>
+                  <label class="block font-semibold mb-1">คำเน้นสีไฮไลต์</label>
+                  <input name="heroTitleHighlight" type="text" value="${esc(cfg.heroTitleHighlight)}" class="w-full px-3.5 py-2 rounded-xl border border-stone-300" />
+                </div>
+              </div>
+
+              <div>
+                <label class="block font-semibold mb-1">คำอธิบายหน้าแรก</label>
+                <textarea name="heroSubtitle" rows="3" class="w-full px-3.5 py-2 rounded-xl border border-stone-300">${esc(cfg.heroSubtitle)}</textarea>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label class="block font-semibold mb-1">หัวข้อแนะนำตัว</label>
+                  <input name="aboutHeading" type="text" value="${esc(cfg.aboutHeading)}" class="w-full px-3.5 py-2 rounded-xl border border-stone-300" />
+                </div>
+                <div>
+                  <label class="block font-semibold mb-1">หัวข้อราคาสมัคร</label>
+                  <input name="pricingHeading" type="text" value="${esc(cfg.pricingHeading)}" class="w-full px-3.5 py-2 rounded-xl border border-stone-300" />
+                </div>
+                <div>
+                  <label class="block font-semibold mb-1">คำอธิบายราคาสมัคร</label>
+                  <input name="pricingSubtitle" type="text" value="${esc(cfg.pricingSubtitle)}" class="w-full px-3.5 py-2 rounded-xl border border-stone-300" />
+                </div>
+              </div>
+
+              <div class="pt-2 flex justify-end">
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-stone-900 text-white font-semibold hover:bg-stone-800">
+                  บันทึกการตั้งค่าทั้งหมด
+                </button>
+              </div>
+            </form>
+          ` : ''}
+        </main>
+      `;
+    }
+
+    function renderAdmin() {
+      const root = document.getElementById('admin-root');
+      root.innerHTML = adminState.authenticated ? renderDashboard() : renderLoginScreen();
+    }
+
+    renderAdmin();
+  </script>
+</body>
+</html>
