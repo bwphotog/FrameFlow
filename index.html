@@ -1,0 +1,2188 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Lumina Gallery — ระบบส่งงานภาพถ่ายออนไลน์ & สตูดิโอแกลเลอรี</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Prompt:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-color: #faf9f6;
+      --surface-color: #ffffff;
+      --text-color: #1c1917;
+      --muted-color: #78716c;
+      --accent-color: #8c6d46;
+      --border-color: rgba(28, 25, 23, 0.1);
+    }
+    body {
+      font-family: 'Prompt', sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      transition: background-color 0.3s ease, color 0.3s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .font-serif-display {
+      font-family: 'Cormorant Garamond', 'Prompt', serif;
+    }
+    /* Masonry layout */
+    .masonry-grid {
+      column-gap: 1rem;
+    }
+    @media (min-width: 768px) {
+      .masonry-grid {
+        column-gap: 1.35rem;
+      }
+    }
+    .masonry-item {
+      break-inside: avoid;
+      margin-bottom: 1rem;
+    }
+    @media (min-width: 768px) {
+      .masonry-item {
+        margin-bottom: 1.35rem;
+      }
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(120, 113, 108, 0.3);
+      border-radius: 9999px;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.35s ease forwards;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-stone-800 selection:text-white">
+
+  <div id="app"></div>
+
+  <script>
+    // ==========================================
+    // 1. INITIAL DATA & STATE MANAGEMENT
+    // ==========================================
+    const STORAGE_KEY = 'lumina_gallery_platform_v1';
+
+    const DEFAULT_DATA = {
+      currentUserId: null, // null = viewing public gallery directly, or logged in studio id
+      activeView: 'gallery', // 'gallery' | 'dashboard' | 'editor'
+      activeAlbumId: 'alb-wedding-01',
+      studios: [
+        {
+          id: 'studio-bigboom',
+          name: 'BIG BOOM STUDIO',
+          tagline: 'Capturing Timeless Moments & Emotion',
+          email: 'bigboom@studio.com',
+          password: '1234',
+          provider: 'email',
+          avatar: '',
+          accentColor: '#8c6d46',
+          contactLine: '@bigboomstudio',
+          contactIg: 'bigboom.wedding',
+          contactPhone: '089-123-4567',
+          plan: 'free',
+          freeQuota: 3
+        },
+        {
+          id: 'studio-blissy',
+          name: 'Blissy Wedding',
+          tagline: 'Fine Art Wedding & Portrait Photography',
+          email: 'blissy.wedding@gmail.com',
+          password: '1234',
+          provider: 'google',
+          avatar: '',
+          accentColor: '#6b705c',
+          contactLine: '@blissywedding',
+          contactIg: 'blissy.wedding',
+          contactPhone: '081-987-6543',
+          plan: 'free',
+          freeQuota: 3
+        }
+      ],
+      albums: [
+        {
+          id: 'alb-wedding-01',
+          studioId: 'studio-bigboom',
+          title: 'Nicha & Thanawat — The Garden Vows',
+          dateLocation: '14 กุมภาพันธ์ 2026 • ณ Benedict Studio, กรุงเทพฯ',
+          welcomeText: 'ขอบคุณที่ให้เราได้ร่วมบันทึกความทรงจำในวันสำคัญของคุณ สามารถกดหัวใจเลือกรูปที่ชอบ หรือสแกน QR Code เพื่อดาวน์โหลดภาพความละเอียดสูงได้ทันที',
+          coverUrl: 'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1800&q=85',
+          coverOverlay: 42,
+          pinCode: '',
+          showCategories: true,
+          categories: ['พิธีเช้า', 'แห่ขันหมาก', 'พิธีหลั่งน้ำพระพุทธมนต์', 'งานเลี้ยงฉลอง'],
+          favoriteBtnText: 'รูปที่ถูกใจ',
+          downloadBtnText: 'ดาวน์โหลดรูปนี้',
+          theme: {
+            preset: 'ivory',
+            bgColor: '#faf9f6',
+            surfaceColor: '#ffffff',
+            textColor: '#1c1917',
+            accentColor: '#8c6d46',
+            desktopCols: 3,
+            mobileCols: 2
+          },
+          photos: [
+            {
+              id: 'p-101',
+              url: 'https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=1200&q=85',
+              caption: 'ช่วงเวลาแห่งคำมั่นสัญญาในสวนสวย',
+              category: 'พิธีเช้า',
+              timestamp: '2026-02-14T08:15:00',
+              liked: true
+            },
+            {
+              id: 'p-102',
+              url: 'https://images.unsplash.com/photo-1520854221256-17451cc331bf?auto=format&fit=crop&w=1200&q=85',
+              caption: 'รอยยิ้มอบอุ่นก่อนเริ่มขบวนขันหมาก',
+              category: 'แห่ขันหมาก',
+              timestamp: '2026-02-14T09:05:00',
+              liked: false
+            },
+            {
+              id: 'p-103',
+              url: 'https://images.unsplash.com/photo-1519225421980-715cb0215aed?auto=format&fit=crop&w=1200&q=85',
+              caption: 'รายละเอียดดอกไม้และบรรยากาศในพิธี',
+              category: 'พิธีหลั่งน้ำพระพุทธมนต์',
+              timestamp: '2026-02-14T10:30:00',
+              liked: true
+            },
+            {
+              id: 'p-104',
+              url: 'https://images.unsplash.com/photo-1465495976277-4387d4b0b4c6?auto=format&fit=crop&w=1200&q=85',
+              caption: 'เดินเคียงข้างกันท่ามกลางเสียงยินดี',
+              category: 'พิธีเช้า',
+              timestamp: '2026-02-14T08:45:00',
+              liked: false
+            },
+            {
+              id: 'p-105',
+              url: 'https://images.unsplash.com/photo-1522673607200-164d1b6ce486?auto=format&fit=crop&w=1200&q=85',
+              caption: 'โมเมนต์แห่งความสุขของครอบครัว',
+              category: 'พิธีหลั่งน้ำพระพุทธมนต์',
+              timestamp: '2026-02-14T11:10:00',
+              liked: false
+            },
+            {
+              id: 'p-106',
+              url: 'https://images.unsplash.com/photo-1515934751635-c81c6bc9a2d8?auto=format&fit=crop&w=1200&q=85',
+              caption: 'แหวนแต่งงานแทนใจสองเรา',
+              category: 'พิธีเช้า',
+              timestamp: '2026-02-14T09:40:00',
+              liked: true
+            },
+            {
+              id: 'p-107',
+              url: 'https://images.unsplash.com/photo-1507504031003-b417219a0fde?auto=format&fit=crop&w=1200&q=85',
+              caption: 'บรรยากาศโต๊ะจัดเลี้ยงยามค่ำคืน',
+              category: 'งานเลี้ยงฉลอง',
+              timestamp: '2026-02-14T19:20:00',
+              liked: false
+            },
+            {
+              id: 'p-108',
+              url: 'https://images.unsplash.com/photo-1532712938310-34cb3982ef74?auto=format&fit=crop&w=1200&q=85',
+              caption: 'First Dance ใต้แสงไฟอบอุ่น',
+              category: 'งานเลี้ยงฉลอง',
+              timestamp: '2026-02-14T20:10:00',
+              liked: true
+            }
+          ]
+        },
+        {
+          id: 'alb-blissy-01',
+          studioId: 'studio-blissy',
+          title: 'Pim & Korn — Minimal Pre-Wedding',
+          dateLocation: '28 มกราคม 2026 • เขาใหญ่, นครราชสีมา',
+          welcomeText: 'เซ็ตภาพพรีเวดดิ้งท่ามกลางแสงแดดยามเย็นและสายลมธรรมชาติ',
+          coverUrl: 'https://images.unsplash.com/photo-1529634806980-85c3dd6d34ac?auto=format&fit=crop&w=1800&q=85',
+          coverOverlay: 35,
+          pinCode: '',
+          showCategories: false,
+          categories: ['Outdoor', 'Studio'],
+          favoriteBtnText: 'เลือกรูปทำอัลบั้ม',
+          downloadBtnText: 'ดาวน์โหลดภาพ',
+          theme: {
+            preset: 'champagne',
+            bgColor: '#f6f1eb',
+            surfaceColor: '#ffffff',
+            textColor: '#292524',
+            accentColor: '#6b705c',
+            desktopCols: 3,
+            mobileCols: 2
+          },
+          photos: [
+            {
+              id: 'p-201',
+              url: 'https://images.unsplash.com/photo-1529634806980-85c3dd6d34ac?auto=format&fit=crop&w=1200&q=85',
+              caption: 'แสงแดดอุ่นกลางทุ่งหญ้า',
+              category: 'Outdoor',
+              timestamp: '2026-01-28T16:30:00',
+              liked: true
+            },
+            {
+              id: 'p-202',
+              url: 'https://images.unsplash.com/photo-1537633552985-df8429e8048b?auto=format&fit=crop&w=1200&q=85',
+              caption: 'สายตาที่มองกันอย่างอ่อนโยน',
+              category: 'Outdoor',
+              timestamp: '2026-01-28T17:15:00',
+              liked: false
+            }
+          ]
+        }
+      ]
+    };
+
+    const THEME_PRESETS = {
+      ivory: { name: 'Minimal Ivory (ขาวนวลหรู)', bgColor: '#faf9f6', surfaceColor: '#ffffff', textColor: '#1c1917', accentColor: '#8c6d46' },
+      editorial: { name: 'Pure Editorial (ขาวคลีน)', bgColor: '#ffffff', surfaceColor: '#f5f5f4', textColor: '#0c0a09', accentColor: '#292524' },
+      champagne: { name: 'Warm Champagne (ครีมอบอุ่น)', bgColor: '#f6f1eb', surfaceColor: '#fffdf9', textColor: '#292524', accentColor: '#9a6b4c' },
+      midnight: { name: 'Midnight Luxury (ดาร์กแกลเลอรี)', bgColor: '#121110', surfaceColor: '#1c1a18', textColor: '#f5f5f4', accentColor: '#c8a97e' }
+    };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.albums) && parsed.albums.length > 0) {
+            return parsed;
+          }
+        }
+      } catch (e) {
+        console.warn('Storage load fallback', e);
+      }
+      return JSON.parse(JSON.stringify(DEFAULT_DATA));
+    }
+
+    let state = loadState();
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        showToast('พื้นที่จัดเก็บเบราว์เซอร์เต็ม แนะนำให้ใช้ลิงก์จาก Google Drive แทนการอัปโหลดไฟล์ใหญ่ครับ', 'error');
+      }
+    }
+
+    // Transient UI state
+    let ui = {
+      selectedCategory: 'ALL',
+      sortOrder: 'newest', // 'newest' | 'oldest'
+      onlyFavorites: false,
+      unlockedAlbums: {},
+      pinInput: '',
+      pinError: false,
+
+      // Lightbox
+      lightboxPhotoId: null,
+      qrMode: 'photo', // 'photo' | 'album'
+      qrMinimized: false,
+
+      // Slideshow
+      slideshowOpen: false,
+      slideshowIndex: 0,
+      slideshowPlaying: true,
+      slideshowIntervalSec: 5,
+
+      // Modals
+      authModalOpen: false,
+      authTab: 'login', // 'login' | 'register'
+      googlePickerOpen: false,
+      googleOnboardingUser: null,
+      albumQrModalOpen: false,
+      brandModalOpen: false,
+      upgradeModalOpen: false,
+
+      // Editor state
+      editorTab: 'general', // 'general' | 'categories' | 'photos' | 'theme'
+      previewDevice: 'desktop', // 'desktop' | 'mobile'
+      driveInputText: '',
+      drivePreviewList: [],
+      driveTargetCategory: ''
+    };
+
+    let slideshowTimer = null;
+    let touchStartX = 0;
+    let touchEndX = 0;
+
+    // ==========================================
+    // 2. HELPER FUNCTIONS
+    // ==========================================
+    function getActiveAlbum() {
+      return state.albums.find(a => a.id === state.activeAlbumId) || state.albums[0];
+    }
+
+    function getAlbumStudio(album) {
+      return state.studios.find(s => s.id === album.studioId) || state.studios[0];
+    }
+
+    function getCurrentStudio() {
+      if (!state.currentUserId) return null;
+      return state.studios.find(s => s.id === state.currentUserId) || null;
+    }
+
+    function getFilteredSortedPhotos(album) {
+      let list = [...(album.photos || [])];
+      if (album.showCategories && ui.selectedCategory !== 'ALL') {
+        list = list.filter(p => p.category === ui.selectedCategory);
+      }
+      if (ui.onlyFavorites) {
+        list = list.filter(p => p.liked);
+      }
+      list.sort((a, b) => {
+        const ta = new Date(a.timestamp || 0).getTime();
+        const tb = new Date(b.timestamp || 0).getTime();
+        return ui.sortOrder === 'newest' ? tb - ta : ta - tb;
+      });
+      return list;
+    }
+
+    function formatTimeThai(isoStr) {
+      if (!isoStr) return '';
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return '';
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      return `${hh}:${mm} น.`;
+    }
+
+    function extractGoogleDriveId(url) {
+      if (!url) return null;
+      const trimmed = url.trim();
+      // Match /d/FILE_ID/ or id=FILE_ID
+      const patterns = [
+        /\/file\/d\/([a-zA-Z0-9_-]{15,})/,
+        /\/d\/([a-zA-Z0-9_-]{15,})/,
+        /[?&]id=([a-zA-Z0-9_-]{15,})/,
+        /^([a-zA-Z0-9_-]{25,})$/
+      ];
+      for (const regex of patterns) {
+        const match = trimmed.match(regex);
+        if (match && match[1]) return match[1];
+      }
+      return null;
+    }
+
+    function getDrivePreviewUrl(fileId) {
+      return `https://lh3.googleusercontent.com/d/${fileId}=w1600`;
+    }
+
+    function getDriveFallbackUrl(fileId) {
+      return `https://drive.google.com/thumbnail?id=${fileId}&sz=w1600`;
+    }
+
+    function buildShareUrl(albumId, photoId = null) {
+      const base = window.location.href.split('?')[0].split('#')[0];
+      const url = new URL(base.startsWith('http') ? base : 'https://gallery.luminastudio.app/');
+      url.searchParams.set('album', albumId);
+      if (photoId) url.searchParams.set('photo', photoId);
+      return url.toString();
+    }
+
+    function showToast(message, type = 'info') {
+      const existing = document.getElementById('toast-box');
+      if (existing) existing.remove();
+      const div = document.createElement('div');
+      div.id = 'toast-box';
+      const bg = type === 'error' ? 'bg-red-600 text-white' : 'bg-stone-900 text-white';
+      div.className = `fixed bottom-5 left-1/2 -translate-x-1/2 z-[120] px-5 py-3 rounded-full shadow-xl text-sm font-medium flex items-center gap-2 animate-fade-in ${bg}`;
+      div.innerHTML = `<span>${message}</span>`;
+      document.body.appendChild(div);
+      setTimeout(() => {
+        if (div.parentNode) div.remove();
+      }, 3200);
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // ==========================================
+    // 3. QR CODE RENDERING
+    // ==========================================
+    function renderAllQRCodes() {
+      const album = getActiveAlbum();
+      // 1. Album QR Modal
+      const albumCanvas = document.getElementById('album-qr-canvas');
+      if (albumCanvas && typeof QRious !== 'undefined') {
+        new QRious({
+          element: albumCanvas,
+          value: buildShareUrl(album.id),
+          size: 210,
+          level: 'M',
+          foreground: '#1c1917',
+          background: '#ffffff'
+        });
+      }
+
+      // 2. Lightbox Bottom-Right QR
+      const lbCanvas = document.getElementById('lightbox-qr-canvas');
+      if (lbCanvas && ui.lightboxPhotoId && typeof QRious !== 'undefined') {
+        const targetUrl = ui.qrMode === 'photo'
+          ? buildShareUrl(album.id, ui.lightboxPhotoId)
+          : buildShareUrl(album.id);
+        new QRious({
+          element: lbCanvas,
+          value: targetUrl,
+          size: 112,
+          level: 'M',
+          foreground: '#1c1917',
+          background: '#ffffff'
+        });
+      }
+
+      // 3. Slideshow Bottom-Right QR
+      const ssCanvas = document.getElementById('slideshow-qr-canvas');
+      if (ssCanvas && ui.slideshowOpen && typeof QRious !== 'undefined') {
+        const photos = getFilteredSortedPhotos(album);
+        const currentPhoto = photos[ui.slideshowIndex] || photos[0];
+        const targetUrl = (ui.qrMode === 'photo' && currentPhoto)
+          ? buildShareUrl(album.id, currentPhoto.id)
+          : buildShareUrl(album.id);
+        new QRious({
+          element: ssCanvas,
+          value: targetUrl,
+          size: 120,
+          level: 'M',
+          foreground: '#1c1917',
+          background: '#ffffff'
+        });
+      }
+    }
+
+    // ==========================================
+    // 4. ACTIONS & EVENT HANDLERS
+    // ==========================================
+    function applyThemeVariables(album) {
+      const t = album.theme || THEME_PRESETS.ivory;
+      const root = document.documentElement;
+      if (state.activeView === 'gallery') {
+        root.style.setProperty('--bg-color', t.bgColor);
+        root.style.setProperty('--surface-color', t.surfaceColor);
+        root.style.setProperty('--text-color', t.textColor);
+        root.style.setProperty('--accent-color', t.accentColor);
+      } else {
+        root.style.setProperty('--bg-color', '#f8f7f4');
+        root.style.setProperty('--surface-color', '#ffffff');
+        root.style.setProperty('--text-color', '#1c1917');
+        const studio = getCurrentStudio();
+        root.style.setProperty('--accent-color', studio ? studio.accentColor : '#8c6d46');
+      }
+    }
+
+    function setCategory(cat) {
+      ui.selectedCategory = cat;
+      render();
+    }
+
+    function setSortOrder(order) {
+      ui.sortOrder = order;
+      render();
+    }
+
+    function toggleOnlyFavorites() {
+      ui.onlyFavorites = !ui.onlyFavorites;
+      render();
+    }
+
+    function toggleLike(photoId, e) {
+      if (e) e.stopPropagation();
+      const album = getActiveAlbum();
+      const photo = album.photos.find(p => p.id === photoId);
+      if (photo) {
+        photo.liked = !photo.liked;
+        saveState();
+        render();
+      }
+    }
+
+    function openLightbox(photoId) {
+      ui.lightboxPhotoId = photoId;
+      ui.qrMode = 'photo';
+      render();
+    }
+
+    function closeLightbox() {
+      ui.lightboxPhotoId = null;
+      render();
+    }
+
+    function navigateLightbox(dir) {
+      const album = getActiveAlbum();
+      const list = getFilteredSortedPhotos(album);
+      if (!list.length) return;
+      const idx = list.findIndex(p => p.id === ui.lightboxPhotoId);
+      const nextIdx = (idx + dir + list.length) % list.length;
+      ui.lightboxPhotoId = list[nextIdx].id;
+      render();
+    }
+
+    function openPhotoQrDirectly(photoId, e) {
+      if (e) e.stopPropagation();
+      ui.lightboxPhotoId = photoId;
+      ui.qrMode = 'photo';
+      ui.qrMinimized = false;
+      render();
+    }
+
+    function downloadPhoto(url, filename = 'photo.jpg') {
+      const a = document.createElement('a');
+      a.href = url;
+      a.target = '_blank';
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast('กำลังเปิด/ดาวน์โหลดไฟล์ภาพต้นฉบับ...');
+    }
+
+    function copyFavoriteList() {
+      const album = getActiveAlbum();
+      const liked = album.photos.filter(p => p.liked);
+      if (!liked.length) {
+        showToast('ยังไม่มีรูปที่กดหัวใจเลือกไว้ครับ', 'error');
+        return;
+      }
+      const text = `รายการรูปที่เลือกจากอัลบั้ม "${album.title}" (${liked.length} รูป):
+` +
+        liked.map((p, i) => `${i + 1}. ${p.caption || p.id}`).join('
+');
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast(`คัดลอกรายชื่อ ${liked.length} รูปที่เลือกแล้ว ส่งให้ช่างภาพทาง LINE ได้เลย!`);
+        });
+      } else {
+        showToast(`เลือกรูปไว้ทั้งหมด ${liked.length} รูป`);
+      }
+    }
+
+    // Slideshow controls
+    function startSlideshow(startPhotoId = null) {
+      const album = getActiveAlbum();
+      const list = getFilteredSortedPhotos(album);
+      if (!list.length) {
+        showToast('ไม่มีรูปภาพสำหรับแสดงสไลด์', 'error');
+        return;
+      }
+      let idx = 0;
+      if (startPhotoId) {
+        const found = list.findIndex(p => p.id === startPhotoId);
+        if (found >= 0) idx = found;
+      }
+      ui.lightboxPhotoId = null;
+      ui.slideshowOpen = true;
+      ui.slideshowIndex = idx;
+      ui.slideshowPlaying = true;
+      ui.qrMode = 'photo';
+      ui.qrMinimized = false;
+      resetSlideshowTimer();
+      render();
+    }
+
+    function stopSlideshow() {
+      ui.slideshowOpen = false;
+      if (slideshowTimer) clearInterval(slideshowTimer);
+      slideshowTimer = null;
+      render();
+    }
+
+    function resetSlideshowTimer() {
+      if (slideshowTimer) clearInterval(slideshowTimer);
+      if (ui.slideshowOpen && ui.slideshowPlaying) {
+        slideshowTimer = setInterval(() => {
+          stepSlideshow(1);
+        }, ui.slideshowIntervalSec * 1000);
+      }
+    }
+
+    function stepSlideshow(dir) {
+      const album = getActiveAlbum();
+      const list = getFilteredSortedPhotos(album);
+      if (!list.length) return;
+      ui.slideshowIndex = (ui.slideshowIndex + dir + list.length) % list.length;
+      render();
+    }
+
+    function toggleSlideshowPlay() {
+      ui.slideshowPlaying = !ui.slideshowPlaying;
+      resetSlideshowTimer();
+      render();
+    }
+
+    function setSlideshowSpeed(sec) {
+      ui.slideshowIntervalSec = sec;
+      resetSlideshowTimer();
+      render();
+    }
+
+    // Swipe support for Lightbox & Slideshow
+    function handleTouchStart(e) {
+      touchStartX = e.changedTouches ? e.changedTouches[0].screenX : e.clientX;
+    }
+
+    function handleTouchEnd(e, mode) {
+      touchEndX = e.changedTouches ? e.changedTouches[0].screenX : e.clientX;
+      const diff = touchStartX - touchEndX;
+      if (Math.abs(diff) > 45) {
+        if (mode === 'lightbox') {
+          navigateLightbox(diff > 0 ? 1 : -1);
+        } else if (mode === 'slideshow') {
+          stepSlideshow(diff > 0 ? 1 : -1);
+          resetSlideshowTimer();
+        }
+      }
+    }
+
+    // Auth & Studio Management
+    function loginStudio(studioId) {
+      state.currentUserId = studioId;
+      state.activeView = 'dashboard';
+      ui.authModalOpen = false;
+      ui.googlePickerOpen = false;
+      saveState();
+      render();
+      const st = getCurrentStudio();
+      if (st) showToast(`ยินดีต้อนรับ ${st.name}`);
+    }
+
+    function logoutStudio() {
+      state.currentUserId = null;
+      state.activeView = 'gallery';
+      saveState();
+      render();
+      showToast('ออกจากระบบสตูดิโอแล้ว');
+    }
+
+    function handleEmailAuthSubmit(e) {
+      e.preventDefault();
+      const form = e.target;
+      const email = form.email.value.trim().toLowerCase();
+      const password = form.password.value.trim();
+
+      if (ui.authTab === 'login') {
+        const found = state.studios.find(s => s.email.toLowerCase() === email && s.password === password);
+        if (!found) {
+          showToast('อีเมลหรือรหัสผ่านไม่ถูกต้อง (รหัสทดลองคือ 1234)', 'error');
+          return;
+        }
+        loginStudio(found.id);
+      } else {
+        const studioName = form.studioName.value.trim();
+        if (!studioName || !email || !password) {
+          showToast('กรุณากรอกข้อมูลให้ครบถ้วน', 'error');
+          return;
+        }
+        if (state.studios.some(s => s.email.toLowerCase() === email)) {
+          showToast('อีเมลนี้ถูกใช้งานแล้ว กรุณาเข้าสู่ระบบ', 'error');
+          return;
+        }
+        const newStudio = {
+          id: 'studio-' + Date.now(),
+          name: studioName,
+          tagline: 'Photography & Visual Storytelling',
+          email: email,
+          password: password,
+          provider: 'email',
+          avatar: '',
+          accentColor: '#8c6d46',
+          contactLine: '',
+          contactIg: '',
+          contactPhone: '',
+          plan: 'free',
+          freeQuota: 3
+        };
+        state.studios.push(newStudio);
+        createStarterAlbumForStudio(newStudio);
+        loginStudio(newStudio.id);
+      }
+    }
+
+    function selectGoogleAccount(email, displayName) {
+      const existing = state.studios.find(s => s.email.toLowerCase() === email.toLowerCase());
+      if (existing) {
+        loginStudio(existing.id);
+      } else {
+        ui.googlePickerOpen = false;
+        ui.googleOnboardingUser = { email, displayName };
+        render();
+      }
+    }
+
+    function completeGoogleOnboarding(e) {
+      e.preventDefault();
+      const studioName = e.target.studioName.value.trim();
+      const accentColor = e.target.accentColor.value;
+      if (!studioName || !ui.googleOnboardingUser) return;
+
+      const newStudio = {
+        id: 'studio-' + Date.now(),
+        name: studioName,
+        tagline: 'Photography & Visual Gallery',
+        email: ui.googleOnboardingUser.email,
+        password: '',
+        provider: 'google',
+        avatar: '',
+        accentColor: accentColor || '#8c6d46',
+        contactLine: '',
+        contactIg: '',
+        contactPhone: '',
+        plan: 'free',
+        freeQuota: 3
+      };
+      state.studios.push(newStudio);
+      createStarterAlbumForStudio(newStudio);
+      ui.googleOnboardingUser = null;
+      loginStudio(newStudio.id);
+    }
+
+    function createStarterAlbumForStudio(studio) {
+      const alb = {
+        id: 'alb-' + Date.now(),
+        studioId: studio.id,
+        title: `ตัวอย่างอัลบั้ม — ${studio.name}`,
+        dateLocation: 'วันนี้ • สถานที่ถ่ายทำ',
+        welcomeText: 'ยินดีต้อนรับสู่แกลเลอรีออนไลน์ สามารถกดหัวใจเลือกรูปที่ชอบหรือสแกน QR เพื่อดาวน์โหลดได้ทันที',
+        coverUrl: 'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1800&q=85',
+        coverOverlay: 40,
+        pinCode: '',
+        showCategories: true,
+        categories: ['ไฮไลต์', 'พิธีการ', 'บรรยากาศ'],
+        favoriteBtnText: 'รูปที่ถูกใจ',
+        downloadBtnText: 'ดาวน์โหลดรูปนี้',
+        theme: {
+          preset: 'ivory',
+          bgColor: '#faf9f6',
+          surfaceColor: '#ffffff',
+          textColor: '#1c1917',
+          accentColor: studio.accentColor || '#8c6d46',
+          desktopCols: 3,
+          mobileCols: 2
+        },
+        photos: [
+          {
+            id: 'p-' + (Date.now() + 1),
+            url: 'https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=1200&q=85',
+            caption: 'ภาพตัวอย่างที่ 1',
+            category: 'ไฮไลต์',
+            timestamp: new Date().toISOString(),
+            liked: false
+          }
+        ]
+      };
+      state.albums.unshift(alb);
+      state.activeAlbumId = alb.id;
+    }
+
+    function createNewAlbum() {
+      const studio = getCurrentStudio();
+      if (!studio) return;
+      const myAlbums = state.albums.filter(a => a.studioId === studio.id);
+      if (studio.plan === 'free' && myAlbums.length >= studio.freeQuota) {
+        ui.upgradeModalOpen = true;
+        render();
+        return;
+      }
+      const newAlb = {
+        id: 'alb-' + Date.now(),
+        studioId: studio.id,
+        title: `อัลบั้มงานใหม่ #${myAlbums.length + 1}`,
+        dateLocation: 'ระบุวันที่และสถานที่จัดงาน',
+        welcomeText: 'ขอบคุณที่ไว้วางใจให้เราดูแลภาพถ่ายในวันสำคัญของคุณ',
+        coverUrl: 'https://images.unsplash.com/photo-1520854221256-17451cc331bf?auto=format&fit=crop&w=1800&q=85',
+        coverOverlay: 40,
+        pinCode: '',
+        showCategories: true,
+        categories: ['พิธีเช้า', 'งานเลี้ยงฉลอง'],
+        favoriteBtnText: 'รูปที่ถูกใจ',
+        downloadBtnText: 'ดาวน์โหลดรูปนี้',
+        theme: {
+          preset: 'ivory',
+          bgColor: '#faf9f6',
+          surfaceColor: '#ffffff',
+          textColor: '#1c1917',
+          accentColor: studio.accentColor || '#8c6d46',
+          desktopCols: 3,
+          mobileCols: 2
+        },
+        photos: []
+      };
+      state.albums.unshift(newAlb);
+      state.activeAlbumId = newAlb.id;
+      state.activeView = 'editor';
+      ui.editorTab = 'general';
+      saveState();
+      render();
+      showToast('สร้างอัลบั้มใหม่เรียบร้อย!');
+    }
+
+    function deleteAlbum(albumId) {
+      if (state.albums.length <= 1) {
+        showToast('ต้องมีอย่างน้อย 1 อัลบั้มในระบบครับ', 'error');
+        return;
+      }
+      if (!confirm('ยืนยันการลบอัลบั้มนี้?')) return;
+      state.albums = state.albums.filter(a => a.id !== albumId);
+      if (state.activeAlbumId === albumId) {
+        state.activeAlbumId = state.albums[0].id;
+      }
+      saveState();
+      render();
+      showToast('ลบอัลบั้มแล้ว');
+    }
+
+    // Editor mutations
+    function updateAlbumField(field, value) {
+      const album = getActiveAlbum();
+      album[field] = value;
+      if (field === 'showCategories' && !value) {
+        ui.selectedCategory = 'ALL';
+      }
+      saveState();
+      render();
+    }
+
+    function updateAlbumTheme(field, value) {
+      const album = getActiveAlbum();
+      album.theme[field] = value;
+      album.theme.preset = 'custom';
+      saveState();
+      render();
+    }
+
+    function applyPresetTheme(presetKey) {
+      const album = getActiveAlbum();
+      const p = THEME_PRESETS[presetKey];
+      if (!p) return;
+      album.theme.preset = presetKey;
+      album.theme.bgColor = p.bgColor;
+      album.theme.surfaceColor = p.surfaceColor;
+      album.theme.textColor = p.textColor;
+      album.theme.accentColor = p.accentColor;
+      saveState();
+      render();
+    }
+
+    function addCategory() {
+      const input = document.getElementById('new-cat-input');
+      if (!input) return;
+      const val = input.value.trim();
+      if (!val) return;
+      const album = getActiveAlbum();
+      if (!album.categories.includes(val)) {
+        album.categories.push(val);
+        saveState();
+        render();
+      }
+    }
+
+    function renameCategory(idx, newName) {
+      const album = getActiveAlbum();
+      const oldName = album.categories[idx];
+      const trimmed = newName.trim();
+      if (!trimmed || trimmed === oldName) return;
+      album.categories[idx] = trimmed;
+      album.photos.forEach(p => {
+        if (p.category === oldName) p.category = trimmed;
+      });
+      saveState();
+      render();
+    }
+
+    function removeCategory(idx) {
+      const album = getActiveAlbum();
+      album.categories.splice(idx, 1);
+      saveState();
+      render();
+    }
+
+    // Google Drive Bulk Parser & Importer
+    function parseDriveLinks() {
+      const lines = ui.driveInputText.split(/[
+,\s]+/).filter(Boolean);
+      const previews = [];
+      const seen = new Set();
+      lines.forEach((line, i) => {
+        const id = extractGoogleDriveId(line);
+        if (id && !seen.has(id)) {
+          seen.add(id);
+          previews.push({
+            fileId: id,
+            url: getDrivePreviewUrl(id),
+            fallbackUrl: getDriveFallbackUrl(id),
+            caption: `ภาพจาก Google Drive #${i + 1}`
+          });
+        }
+      });
+      if (!previews.length) {
+        showToast('ไม่พบ File ID จากลิงก์ Google Drive กรุณาตรวจสอบลิงก์แชร์อีกครั้งครับ', 'error');
+        return;
+      }
+      ui.drivePreviewList = previews;
+      render();
+      showToast(`ดึงพรีวิวได้ ${previews.length} รูปภาพ ตรวจสอบด้านล่างแล้วกดนำเข้าได้เลย`);
+    }
+
+    function importDrivePreviews() {
+      if (!ui.drivePreviewList.length) return;
+      const album = getActiveAlbum();
+      const cat = ui.driveTargetCategory || album.categories[0] || 'ทั่วไป';
+      const now = Date.now();
+      ui.drivePreviewList.forEach((item, idx) => {
+        album.photos.unshift({
+          id: 'drv-' + now + '-' + idx,
+          url: item.url,
+          fallbackUrl: item.fallbackUrl,
+          caption: item.caption,
+          category: cat,
+          timestamp: new Date(now + idx * 1000).toISOString(),
+          liked: false
+        });
+      });
+      const count = ui.drivePreviewList.length;
+      ui.drivePreviewList = [];
+      ui.driveInputText = '';
+      saveState();
+      render();
+      showToast(`นำเข้า ${count} รูปจาก Google Drive เข้าอัลบั้มเรียบร้อย!`);
+    }
+
+    // Local image file upload with canvas compression
+    function handleLocalImageUpload(event, target = 'photos') {
+      const files = Array.from(event.target.files || []);
+      if (!files.length) return;
+      const album = getActiveAlbum();
+      const cat = ui.driveTargetCategory || album.categories[0] || 'ทั่วไป';
+
+      files.forEach((file, idx) => {
+        const reader = new FileReader();
+        reader.onload = function(ev) {
+          const img = new Image();
+          img.onload = function() {
+            const canvas = document.createElement('canvas');
+            const maxDim = target === 'cover' ? 1600 : 1100;
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) {
+                h = Math.round((h * maxDim) / w);
+                w = maxDim;
+              } else {
+                w = Math.round((w * maxDim) / h);
+                h = maxDim;
+              }
+            }
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+
+            if (target === 'cover') {
+              album.coverUrl = dataUrl;
+              saveState();
+              render();
+              showToast('เปลี่ยนรูปหน้าปกเรียบร้อย!');
+            } else {
+              album.photos.unshift({
+                id: 'up-' + Date.now() + '-' + idx,
+                url: dataUrl,
+                caption: file.name.replace(/\.[^/.]+$/, ''),
+                category: cat,
+                timestamp: new Date().toISOString(),
+                liked: false
+              });
+              saveState();
+              render();
+            }
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+      if (target === 'photos') {
+        showToast(`กำลังประมวลผล ${files.length} รูปภาพ...`);
+      }
+    }
+
+    function updatePhotoField(photoId, field, value) {
+      const album = getActiveAlbum();
+      const photo = album.photos.find(p => p.id === photoId);
+      if (photo) {
+        photo[field] = value;
+        saveState();
+      }
+    }
+
+    function deletePhoto(photoId) {
+      const album = getActiveAlbum();
+      album.photos = album.photos.filter(p => p.id !== photoId);
+      saveState();
+      render();
+      showToast('ลบรูปภาพแล้ว');
+    }
+
+    function saveBrandSettings(e) {
+      e.preventDefault();
+      const studio = getCurrentStudio();
+      if (!studio) return;
+      const f = e.target;
+      studio.name = f.name.value.trim() || studio.name;
+      studio.tagline = f.tagline.value.trim();
+      studio.accentColor = f.accentColor.value;
+      studio.contactLine = f.contactLine.value.trim();
+      studio.contactIg = f.contactIg.value.trim();
+      studio.contactPhone = f.contactPhone.value.trim();
+      ui.brandModalOpen = false;
+      saveState();
+      render();
+      showToast('บันทึกข้อมูลแบรนด์สตูดิโอเรียบร้อย');
+    }
+
+    // ==========================================
+    // 5. RENDER VIEWS
+    // ==========================================
+    function renderTopNav() {
+      const album = getActiveAlbum();
+      const albumStudio = getAlbumStudio(album);
+      const currentStudio = getCurrentStudio();
+
+      return `
+        <header class="sticky top-0 z-40 backdrop-blur-md border-b transition-colors" style="background-color: color-mix(in srgb, var(--bg-color) 86%, transparent); border-color: var(--border-color);">
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <!-- Brand / Studio Name -->
+            <div class="flex items-center gap-3 min-w-0">
+              <button onclick="state.activeView='gallery'; render();" class="text-left group flex items-center gap-2.5 min-w-0">
+                <span class="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-semibold shrink-0 shadow-sm" style="background-color: var(--accent-color);">
+                  ${escapeHtml((state.activeView === 'gallery' ? albumStudio.name : (currentStudio?.name || 'L')).charAt(0).toUpperCase())}
+                </span>
+                <div class="truncate">
+                  <div class="font-serif-display text-lg sm:text-xl font-semibold tracking-wide truncate">
+                    ${escapeHtml(state.activeView === 'gallery' ? albumStudio.name : (currentStudio?.name || 'Lumina Studio'))}
+                  </div>
+                </div>
+              </button>
+            </div>
+
+            <!-- Right Actions -->
+            <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
+              ${currentStudio ? `
+                <button onclick="state.activeView='gallery'; render();" class="px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium transition ${state.activeView === 'gallery' ? 'text-white shadow-sm' : 'opacity-75 hover:opacity-100'}" style="${state.activeView === 'gallery' ? 'background-color: var(--accent-color);' : ''}">
+                  หน้าลูกค้า
+                </button>
+                <button onclick="state.activeView='editor'; render();" class="px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium transition ${state.activeView === 'editor' ? 'text-white shadow-sm' : 'opacity-75 hover:opacity-100'}" style="${state.activeView === 'editor' ? 'background-color: var(--accent-color);' : ''}">
+                  แก้ไขอัลบั้มนี้
+                </button>
+                <button onclick="state.activeView='dashboard'; render();" class="px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium border transition ${state.activeView === 'dashboard' ? 'bg-stone-900 text-white border-stone-900' : 'border-stone-300/70 hover:bg-stone-500/10'}">
+                  สตูดิโอของฉัน
+                </button>
+              ` : `
+                <button onclick="ui.albumQrModalOpen=true; render();" class="px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium border border-stone-400/30 hover:bg-stone-500/10 transition flex items-center gap-1.5">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 3h7v7H3V3zm11 0h7v7h-7V3zM3 14h7v7H3v-7zm11 3h3v4h-3v-4zm4-3h3v7h-3v-7z"/></svg>
+                  <span class="hidden sm:inline">QR อัลบั้ม</span>
+                </button>
+                <button onclick="ui.authModalOpen=true; ui.authTab='login'; render();" class="px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium text-white shadow-sm hover:opacity-90 transition" style="background-color: var(--accent-color);">
+                  สำหรับช่างภาพ / สมัครใช้งาน
+                </button>
+              `}
+            </div>
+          </div>
+        </header>
+      `;
+    }
+
+    function renderClientGallery() {
+      const album = getActiveAlbum();
+      const studio = getAlbumStudio(album);
+      const t = album.theme || THEME_PRESETS.ivory;
+
+      // Check PIN lock
+      if (album.pinCode && !ui.unlockedAlbums[album.id] && state.currentUserId !== album.studioId) {
+        return `
+          <div class="min-h-[82vh] flex items-center justify-center px-4">
+            <div class="max-w-sm w-full p-8 rounded-3xl shadow-xl border text-center" style="background-color: var(--surface-color); border-color: var(--border-color);">
+              <div class="w-12 h-12 rounded-full mx-auto mb-4 flex items-center justify-center text-white" style="background-color: var(--accent-color);">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+              </div>
+              <h2 class="font-serif-display text-2xl font-semibold mb-1">${escapeHtml(album.title)}</h2>
+              <p class="text-xs opacity-65 mb-6">อัลบั้มนี้ตั้งรหัสผ่านไว้ กรุณากรอกรหัส PIN เพื่อเข้าชม</p>
+              <form onsubmit="event.preventDefault(); if(this.pin.value === '${escapeHtml(album.pinCode)}'){ ui.unlockedAlbums['${album.id}']=true; ui.pinError=false; render(); } else { ui.pinError=true; render(); }">
+                <input name="pin" type="password" inputmode="numeric" placeholder="กรอกรหัสผ่าน" class="w-full text-center tracking-widest text-lg px-4 py-3 rounded-xl border mb-3 focus:outline-none" style="background-color: var(--bg-color); border-color: var(--border-color);" autofocus />
+                ${ui.pinError ? `<p class="text-xs text-red-500 mb-3">รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่</p>` : ''}
+                <button type="submit" class="w-full py-3 rounded-xl text-white font-medium text-sm shadow-md" style="background-color: var(--accent-color);">เปิดดูแกลเลอรี</button>
+              </form>
+            </div>
+          </div>
+        `;
+      }
+
+      const photos = getFilteredSortedPhotos(album);
+      const likedCount = album.photos.filter(p => p.liked).length;
+
+      // Dynamic column classes
+      const mobCols = Number(t.mobileCols) || 2;
+      const deskCols = Number(t.desktopCols) || 3;
+      const colClassMap = {
+        1: 'columns-1',
+        2: 'columns-2',
+        3: 'columns-3',
+        4: 'columns-4',
+        5: 'columns-5'
+      };
+      const mdColClassMap = {
+        2: 'md:columns-2',
+        3: 'md:columns-3',
+        4: 'md:columns-4',
+        5: 'md:columns-5'
+      };
+      const masonryColsClass = `${colClassMap[mobCols] || 'columns-2'} ${mdColClassMap[deskCols] || 'md:columns-3'}`;
+
+      return `
+        <!-- HERO COVER -->
+        <section class="relative w-full h-[58vh] sm:h-[68vh] min-h-[380px] max-h-[720px] overflow-hidden flex items-end">
+          <img src="${escapeHtml(album.coverUrl)}" alt="${escapeHtml(album.title)}" class="absolute inset-0 w-full h-full object-cover object-center" />
+          <div class="absolute inset-0" style="background: linear-gradient(to top, rgba(0,0,0,${(album.coverOverlay || 40) / 100 + 0.25}) 0%, rgba(0,0,0,${(album.coverOverlay || 40) / 100}) 55%, rgba(0,0,0,0.18) 100%);"></div>
+          
+          <div class="relative z-10 max-w-7xl mx-auto w-full px-5 sm:px-8 pb-10 sm:pb-14 text-white">
+            <p class="text-xs sm:text-sm uppercase tracking-[0.22em] opacity-85 mb-2">${escapeHtml(studio.name)}</p>
+            <h1 class="font-serif-display text-3xl sm:text-5xl md:text-6xl font-semibold leading-tight max-w-3xl mb-3">
+              ${escapeHtml(album.title)}
+            </h1>
+            <p class="text-xs sm:text-base opacity-90 font-light mb-5">${escapeHtml(album.dateLocation)}</p>
+            <div class="flex flex-wrap items-center gap-3">
+              <a href="#gallery-section" class="px-5 py-2.5 rounded-full bg-white text-stone-900 text-xs sm:text-sm font-medium shadow-lg hover:bg-stone-100 transition">
+                เปิดชมภาพถ่าย (${album.photos.length})
+              </a>
+              <button onclick="startSlideshow()" class="px-4 py-2.5 rounded-full bg-white/15 backdrop-blur-md border border-white/30 text-white text-xs sm:text-sm font-medium hover:bg-white/25 transition flex items-center gap-2">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                สไลด์พรีวิวเปิดโชว์
+              </button>
+              <button onclick="ui.albumQrModalOpen=true; render();" class="px-4 py-2.5 rounded-full bg-white/15 backdrop-blur-md border border-white/30 text-white text-xs sm:text-sm font-medium hover:bg-white/25 transition flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 3h7v7H3V3zm11 0h7v7h-7V3zM3 14h7v7H3v-7zm11 3h3v4h-3v-4zm4-3h3v7h-3v-7z"/></svg>
+                QR อัลบั้ม
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- GALLERY SECTION -->
+        <main id="gallery-section" class="max-w-7xl mx-auto px-4 sm:px-8 py-8 sm:py-12">
+          ${album.welcomeText ? `
+            <p class="max-w-2xl mx-auto text-center text-xs sm:text-sm opacity-75 leading-relaxed mb-8">
+              ${escapeHtml(album.welcomeText)}
+            </p>
+          ` : ''}
+
+          <!-- TOOLBAR: CATEGORIES, SORT, FAVORITES, SLIDESHOW -->
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 mb-6 border-b" style="border-color: var(--border-color);">
+            <!-- Category Tabs (Shown only if enabled) -->
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 md:pb-0">
+              ${album.showCategories ? `
+                <button onclick="setCategory('ALL')" class="px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap transition ${ui.selectedCategory === 'ALL' ? 'text-white shadow-sm' : 'opacity-70 hover:opacity-100 border'}" style="${ui.selectedCategory === 'ALL' ? 'background-color: var(--accent-color);' : 'border-color: var(--border-color);'}">
+                  ทั้งหมด (${album.photos.length})
+                </button>
+                ${album.categories.map(cat => {
+                  const count = album.photos.filter(p => p.category === cat).length;
+                  const active = ui.selectedCategory === cat;
+                  return `
+                    <button onclick="setCategory('${escapeHtml(cat)}')" class="px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap transition ${active ? 'text-white shadow-sm' : 'opacity-70 hover:opacity-100 border'}" style="${active ? 'background-color: var(--accent-color);' : 'border-color: var(--border-color);'}">
+                      ${escapeHtml(cat)} (${count})
+                    </button>
+                  `;
+                }).join('')}
+              ` : `
+                <div class="text-xs sm:text-sm opacity-70 font-medium">แสดงภาพทั้งหมด ${photos.length} รายการ</div>
+              `}
+            </div>
+
+            <!-- Sort & Action Controls -->
+            <div class="flex flex-wrap items-center gap-2">
+              <!-- Sort Newest / Oldest -->
+              <div class="inline-flex rounded-full p-1 border" style="background-color: var(--surface-color); border-color: var(--border-color);">
+                <button onclick="setSortOrder('newest')" class="px-3 py-1 rounded-full text-xs font-medium transition ${ui.sortOrder === 'newest' ? 'text-white shadow-sm' : 'opacity-70'}" style="${ui.sortOrder === 'newest' ? 'background-color: var(--accent-color);' : ''}">
+                  ภาพล่าสุด
+                </button>
+                <button onclick="setSortOrder('oldest')" class="px-3 py-1 rounded-full text-xs font-medium transition ${ui.sortOrder === 'oldest' ? 'text-white shadow-sm' : 'opacity-70'}" style="${ui.sortOrder === 'oldest' ? 'background-color: var(--accent-color);' : ''}">
+                  รูปเก่า
+                </button>
+              </div>
+
+              <!-- Favorites Filter -->
+              <button onclick="toggleOnlyFavorites()" class="px-3.5 py-1.5 rounded-full text-xs font-medium border flex items-center gap-1.5 transition ${ui.onlyFavorites ? 'bg-rose-500 text-white border-rose-500' : 'hover:opacity-90'}" style="${!ui.onlyFavorites ? 'background-color: var(--surface-color); border-color: var(--border-color);' : ''}">
+                <span>♥</span>
+                <span>${escapeHtml(album.favoriteBtnText || 'รูปที่ถูกใจ')}</span>
+                <span class="px-1.5 py-0.2 rounded-full text-[11px] ${ui.onlyFavorites ? 'bg-white/20' : 'bg-stone-500/15'}">${likedCount}</span>
+              </button>
+
+              <!-- Slideshow Button -->
+              <button onclick="startSlideshow()" class="px-3.5 py-1.5 rounded-full text-xs font-medium border flex items-center gap-1.5 transition hover:opacity-90" style="background-color: var(--surface-color); border-color: var(--border-color);">
+                <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                <span>สไลด์พรีวิว</span>
+              </button>
+            </div>
+          </div>
+
+          ${likedCount > 0 ? `
+            <div class="mb-6 p-3.5 rounded-2xl border flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm" style="background-color: var(--surface-color); border-color: var(--border-color);">
+              <div class="flex items-center gap-2">
+                <span class="text-rose-500 text-base">♥</span>
+                <span>คุณกดถูกใจเลือกภาพไว้แล้ว <strong>${likedCount} รูป</strong></span>
+              </div>
+              <button onclick="copyFavoriteList()" class="px-4 py-1.5 rounded-full text-white text-xs font-medium shadow-sm hover:opacity-90 transition" style="background-color: var(--accent-color);">
+                คัดลอกรายชื่อรูปที่เลือกส่งช่างภาพ
+              </button>
+            </div>
+          ` : ''}
+
+          <!-- PHOTO MASONRY GRID -->
+          ${photos.length === 0 ? `
+            <div class="text-center py-20 opacity-60">
+              <p class="text-base mb-2">ไม่พบรูปภาพในหมวดหมู่นี้</p>
+              <button onclick="ui.selectedCategory='ALL'; ui.onlyFavorites=false; render();" class="underline text-xs">แสดงรูปภาพทั้งหมด</button>
+            </div>
+          ` : `
+            <div class="masonry-grid ${masonryColsClass}">
+              ${photos.map((photo) => `
+                <div onclick="openLightbox('${photo.id}')" class="masonry-item group relative rounded-2xl overflow-hidden cursor-pointer shadow-sm hover:shadow-xl transition-all duration-300 border" style="background-color: var(--surface-color); border-color: var(--border-color);">
+                  <img
+                    src="${escapeHtml(photo.url)}"
+                    onerror="${photo.fallbackUrl ? `this.onerror=null;this.src='${escapeHtml(photo.fallbackUrl)}';` : ''}"
+                    alt="${escapeHtml(photo.caption)}"
+                    loading="lazy"
+                    class="w-full h-auto block object-cover group-hover:scale-[1.02] transition-transform duration-500"
+                  />
+
+                  <!-- Subtle gradient on hover / mobile touch -->
+                  <div class="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+
+                  <!-- Top Actions: Per-photo QR & Heart -->
+                  <div class="absolute top-2.5 right-2.5 flex items-center gap-1.5 z-10">
+                    <button onclick="openPhotoQrDirectly('${photo.id}', event)" title="สร้าง QR Code เฉพาะรูปนี้" class="w-8 h-8 rounded-full bg-black/45 backdrop-blur-md text-white flex items-center justify-center hover:bg-black/70 transition">
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 3h7v7H3V3zm11 0h7v7h-7V3zM3 14h7v7H3v-7zm11 3h3v4h-3v-4zm4-3h3v7h-3v-7z"/></svg>
+                    </button>
+                    <button onclick="toggleLike('${photo.id}', event)" title="กดถูกใจ" class="w-8 h-8 rounded-full backdrop-blur-md flex items-center justify-center transition ${photo.liked ? 'bg-rose-500 text-white shadow-md' : 'bg-black/45 text-white hover:bg-black/70'}">
+                      <span class="text-sm">${photo.liked ? '♥' : '♡'}</span>
+                    </button>
+                  </div>
+
+                  <!-- Bottom Info -->
+                  <div class="absolute bottom-2.5 left-3 right-3 flex items-end justify-between text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none">
+                    <div class="min-w-0 pr-2">
+                      ${photo.caption ? `<p class="text-xs font-medium truncate">${escapeHtml(photo.caption)}</p>` : ''}
+                      <p class="text-[10px] opacity-80">
+                        ${album.showCategories && photo.category ? `${escapeHtml(photo.category)} • ` : ''}${formatTimeThai(photo.timestamp)}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </main>
+
+        <!-- STUDIO FOOTER -->
+        <footer class="border-t py-10 px-4 text-center text-xs opacity-75" style="border-color: var(--border-color);">
+          <div class="font-serif-display text-lg font-semibold mb-1">${escapeHtml(studio.name)}</div>
+          ${studio.tagline ? `<p class="mb-3 opacity-80">${escapeHtml(studio.tagline)}</p>` : ''}
+          <div class="flex flex-wrap justify-center gap-4 mb-4">
+            ${studio.contactLine ? `<span>LINE: ${escapeHtml(studio.contactLine)}</span>` : ''}
+            ${studio.contactIg ? `<span>IG: ${escapeHtml(studio.contactIg)}</span>` : ''}
+            ${studio.contactPhone ? `<span>โทร: ${escapeHtml(studio.contactPhone)}</span>` : ''}
+          </div>
+          <p class="opacity-50 text-[11px]">Powered by Lumina Client Gallery</p>
+        </footer>
+      `;
+    }
+
+    // ==========================================
+    // 6. LIGHTBOX (CLEAN TOP BAR + BOTTOM-RIGHT QR)
+    // ==========================================
+    function renderLightbox() {
+      if (!ui.lightboxPhotoId) return '';
+      const album = getActiveAlbum();
+      const photos = getFilteredSortedPhotos(album);
+      const idx = photos.findIndex(p => p.id === ui.lightboxPhotoId);
+      const photo = photos[idx] || album.photos.find(p => p.id === ui.lightboxPhotoId);
+      if (!photo) return '';
+
+      return `
+        <div
+          id="lightbox-overlay"
+          ontouchstart="handleTouchStart(event)"
+          ontouchend="handleTouchEnd(event, 'lightbox')"
+          class="fixed inset-0 z-50 bg-black/95 text-white flex flex-col justify-between select-none animate-fade-in"
+        >
+          <!-- Clean Top Bar (No crowded QR button here) -->
+          <div class="flex items-center justify-between px-4 sm:px-6 py-3.5 bg-gradient-to-b from-black/80 to-transparent z-20 gap-3">
+            <div class="min-w-0">
+              <div class="text-sm sm:text-base font-medium truncate">${escapeHtml(photo.caption || album.title)}</div>
+              <div class="text-xs text-stone-400">
+                ${idx >= 0 ? `${idx + 1} / ${photos.length}` : ''}
+                ${album.showCategories && photo.category ? ` • ${escapeHtml(photo.category)}` : ''}
+                ${photo.timestamp ? ` • ${formatTimeThai(photo.timestamp)}` : ''}
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <button onclick="startSlideshow('${photo.id}')" title="เปิดโหมดสไลด์พรีวิว" class="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/10 hover:bg-white/20 text-xs font-medium transition">
+                <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                <span>สไลด์โชว์</span>
+              </button>
+              <button onclick="toggleLike('${photo.id}')" class="w-10 h-10 rounded-full flex items-center justify-center transition ${photo.liked ? 'bg-rose-500 text-white' : 'bg-white/10 hover:bg-white/20 text-white'}">
+                <span class="text-base">${photo.liked ? '♥' : '♡'}</span>
+              </button>
+              <button onclick="downloadPhoto('${escapeHtml(photo.url)}', '${escapeHtml(photo.id)}.jpg')" class="px-3.5 py-2 rounded-full bg-white text-stone-900 text-xs font-medium flex items-center gap-1.5 hover:bg-stone-200 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+                <span class="hidden sm:inline">${escapeHtml(album.downloadBtnText || 'ดาวน์โหลด')}</span>
+              </button>
+              <button onclick="closeLightbox()" class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-lg transition">
+                ✕
+              </button>
+            </div>
+          </div>
+
+          <!-- Center Image + Prev/Next Buttons -->
+          <div class="relative flex-1 flex items-center justify-center px-3 sm:px-14 overflow-hidden">
+            <button onclick="navigateLightbox(-1)" class="absolute left-3 sm:left-6 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white/15 hover:bg-white/30 backdrop-blur-md flex items-center justify-center text-xl transition">
+              ‹
+            </button>
+
+            <img
+              src="${escapeHtml(photo.url)}"
+              onerror="${photo.fallbackUrl ? `this.onerror=null;this.src='${escapeHtml(photo.fallbackUrl)}';` : ''}"
+              alt="${escapeHtml(photo.caption)}"
+              class="max-h-[78vh] max-w-full object-contain rounded-lg shadow-2xl transition-all duration-300"
+            />
+
+            <button onclick="navigateLightbox(1)" class="absolute right-3 sm:right-6 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white/15 hover:bg-white/30 backdrop-blur-md flex items-center justify-center text-xl transition">
+              ›
+            </button>
+          </div>
+
+          <!-- Bottom Bar Hint -->
+          <div class="px-5 py-3 text-[11px] text-stone-400 flex items-center justify-between">
+            <span>ปัดซ้าย-ขวา หรือกดลูกศรเพื่อเลื่อนดูรูปถัดไป</span>
+          </div>
+
+          <!-- BOTTOM-RIGHT FLOATING LIVE QR WIDGET -->
+          <div class="fixed bottom-4 right-4 z-30">
+            ${ui.qrMinimized ? `
+              <button onclick="ui.qrMinimized=false; render();" class="px-3.5 py-2.5 rounded-2xl bg-white text-stone-900 shadow-2xl flex items-center gap-2 text-xs font-semibold hover:scale-105 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 3h7v7H3V3zm11 0h7v7h-7V3zM3 14h7v7H3v-7zm11 3h3v4h-3v-4zm4-3h3v7h-3v-7z"/></svg>
+                <span>แสดง QR รับรูป</span>
+              </button>
+            ` : `
+              <div class="bg-white text-stone-900 p-3 rounded-2xl shadow-2xl border border-stone-200 w-[148px] text-center animate-fade-in">
+                <div class="flex items-center justify-between mb-1.5">
+                  <div class="inline-flex rounded-lg bg-stone-100 p-0.5 text-[10px] font-medium">
+                    <button onclick="ui.qrMode='photo'; render();" class="px-2 py-0.5 rounded-md transition ${ui.qrMode === 'photo' ? 'bg-stone-900 text-white' : 'text-stone-600'}">รูปนี้</button>
+                    <button onclick="ui.qrMode='album'; render();" class="px-2 py-0.5 rounded-md transition ${ui.qrMode === 'album' ? 'bg-stone-900 text-white' : 'text-stone-600'}">อัลบั้ม</button>
+                  </div>
+                  <button onclick="ui.qrMinimized=true; render();" title="ย่อ QR" class="text-stone-400 hover:text-stone-800 text-xs px-1">–</button>
+                </div>
+                <div class="bg-white p-1 rounded-xl flex justify-center">
+                  <canvas id="lightbox-qr-canvas" class="w-[112px] h-[112px]"></canvas>
+                </div>
+                <p class="text-[10px] text-stone-500 mt-1 font-medium">
+                  ${ui.qrMode === 'photo' ? 'สแกนรับรูปใบนี้ทันที' : 'สแกนเปิดทั้งอัลบั้ม'}
+                </p>
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    // ==========================================
+    // 7. SLIDESHOW SHOWCASE MODE (SWIPE + AUTO + BOTTOM-RIGHT QR)
+    // ==========================================
+    function renderSlideshowModal() {
+      if (!ui.slideshowOpen) return '';
+      const album = getActiveAlbum();
+      const studio = getAlbumStudio(album);
+      const photos = getFilteredSortedPhotos(album);
+      const current = photos[ui.slideshowIndex] || photos[0];
+      if (!current) return '';
+
+      return `
+        <div
+          ontouchstart="handleTouchStart(event)"
+          ontouchend="handleTouchEnd(event, 'slideshow')"
+          class="fixed inset-0 z-50 bg-stone-950 text-white flex flex-col justify-between select-none animate-fade-in"
+        >
+          <!-- Top Showcase Header -->
+          <div class="flex flex-wrap items-center justify-between px-5 py-3.5 bg-gradient-to-b from-black/85 to-transparent z-20 gap-3">
+            <div>
+              <div class="text-[11px] uppercase tracking-widest text-stone-400">${escapeHtml(studio.name)} • Slideshow Showcase</div>
+              <div class="font-serif-display text-lg sm:text-xl font-semibold">${escapeHtml(album.title)}</div>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <!-- Speed Selector -->
+              <div class="hidden sm:inline-flex items-center rounded-full bg-white/10 p-0.5 text-xs">
+                ${[3, 5, 8].map(sec => `
+                  <button onclick="setSlideshowSpeed(${sec})" class="px-2.5 py-1 rounded-full transition ${ui.slideshowIntervalSec === sec ? 'bg-white text-stone-900 font-medium' : 'text-stone-300'}">${sec}วิ</button>
+                `).join('')}
+              </div>
+
+              <!-- Play / Pause -->
+              <button onclick="toggleSlideshowPlay()" class="px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-xs font-medium flex items-center gap-1.5 transition">
+                <span>${ui.slideshowPlaying ? '⏸ หยุดชั่วคราว' : '▶ เล่นต่อ'}</span>
+              </button>
+
+              <button onclick="stopSlideshow()" class="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-base transition">
+                ✕
+              </button>
+            </div>
+          </div>
+
+          <!-- Main Slide Stage -->
+          <div class="relative flex-1 flex items-center justify-center px-4 sm:px-16 overflow-hidden">
+            <button onclick="stepSlideshow(-1); resetSlideshowTimer();" class="absolute left-3 sm:left-6 z-20 w-11 h-11 rounded-full bg-white/15 hover:bg-white/30 backdrop-blur-md flex items-center justify-center text-2xl transition">
+              ‹
+            </button>
+
+            <div class="text-center max-w-full">
+              <img
+                src="${escapeHtml(current.url)}"
+                onerror="${current.fallbackUrl ? `this.onerror=null;this.src='${escapeHtml(current.fallbackUrl)}';` : ''}"
+                alt="${escapeHtml(current.caption)}"
+                class="max-h-[75vh] max-w-full mx-auto object-contain rounded-xl shadow-2xl transition-all duration-500"
+              />
+              <div class="mt-3 text-xs sm:text-sm text-stone-300">
+                ${current.caption ? `<span class="font-medium text-white">${escapeHtml(current.caption)}</span> • ` : ''}
+                <span>ภาพที่ ${ui.slideshowIndex + 1} จาก ${photos.length}</span>
+              </div>
+            </div>
+
+            <button onclick="stepSlideshow(1); resetSlideshowTimer();" class="absolute right-3 sm:right-6 z-20 w-11 h-11 rounded-full bg-white/15 hover:bg-white/30 backdrop-blur-md flex items-center justify-center text-2xl transition">
+              ›
+            </button>
+          </div>
+
+          <!-- Bottom Bar -->
+          <div class="px-5 py-3 text-xs text-stone-400">
+            เลื่อนซ้าย-ขวาได้อิสระ • สแกน QR มุมขวาล่างเพื่อรับภาพที่กำลังแสดงอยู่
+          </div>
+
+          <!-- BOTTOM-RIGHT LIVE QR CARD -->
+          <div class="fixed bottom-4 right-4 z-30">
+            ${ui.qrMinimized ? `
+              <button onclick="ui.qrMinimized=false; render();" class="px-3.5 py-2.5 rounded-2xl bg-white text-stone-900 shadow-2xl flex items-center gap-2 text-xs font-semibold">
+                <span>แสดง QR สแกนรับรูป</span>
+              </button>
+            ` : `
+              <div class="bg-white text-stone-900 p-3 rounded-2xl shadow-2xl border border-stone-200 w-[156px] text-center">
+                <div class="flex items-center justify-between mb-1.5">
+                  <div class="inline-flex rounded-lg bg-stone-100 p-0.5 text-[10px] font-medium">
+                    <button onclick="ui.qrMode='photo'; render();" class="px-2 py-0.5 rounded-md ${ui.qrMode === 'photo' ? 'bg-stone-900 text-white' : 'text-stone-600'}">รูปนี้</button>
+                    <button onclick="ui.qrMode='album'; render();" class="px-2 py-0.5 rounded-md ${ui.qrMode === 'album' ? 'bg-stone-900 text-white' : 'text-stone-600'}">อัลบั้ม</button>
+                  </div>
+                  <button onclick="ui.qrMinimized=true; render();" class="text-stone-400 hover:text-stone-800 text-xs px-1">–</button>
+                </div>
+                <div class="bg-white p-1 rounded-xl flex justify-center">
+                  <canvas id="slideshow-qr-canvas" class="w-[120px] h-[120px]"></canvas>
+                </div>
+                <p class="text-[10px] text-stone-600 mt-1 font-medium">
+                  ${ui.qrMode === 'photo' ? 'สแกนรับรูปที่โชว์อยู่' : 'สแกนดูทั้งอัลบั้ม'}
+                </p>
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    // ==========================================
+    // 8. PHOTOGRAPHER STUDIO DASHBOARD & MANUAL EDITOR
+    // ==========================================
+    function renderDashboard() {
+      const studio = getCurrentStudio();
+      if (!studio) return '';
+      const myAlbums = state.albums.filter(a => a.studioId === studio.id);
+      const usedCount = myAlbums.length;
+      const maxFree = studio.freeQuota || 3;
+      const quotaPct = Math.min(100, Math.round((usedCount / maxFree) * 100));
+
+      return `
+        <div class="max-w-6xl mx-auto px-4 sm:px-8 py-8">
+          <!-- Studio Header Card -->
+          <div class="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-stone-200/80 mb-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div>
+              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-stone-100 text-stone-700 text-xs font-medium mb-2">
+                <span>${studio.provider === 'google' ? 'Google Account' : 'Studio Account'}</span>
+                <span>•</span>
+                <span>${escapeHtml(studio.email)}</span>
+              </div>
+              <h1 class="font-serif-display text-3xl font-semibold text-stone-900">${escapeHtml(studio.name)}</h1>
+              <p class="text-sm text-stone-500 mt-1">${escapeHtml(studio.tagline || 'จัดการอัลบั้มส่งงานลูกค้าและปรับแต่งแบรนด์ของคุณ')}</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5">
+              <button onclick="ui.brandModalOpen=true; render();" class="px-4 py-2.5 rounded-xl border border-stone-300 text-xs sm:text-sm font-medium hover:bg-stone-50 transition">
+                ตั้งค่าแบรนด์สตูดิโอ
+              </button>
+              <button onclick="createNewAlbum()" class="px-5 py-2.5 rounded-xl text-white text-xs sm:text-sm font-medium shadow-sm hover:opacity-90 transition" style="background-color: var(--accent-color);">
+                + สร้างอัลบั้มใหม่
+              </button>
+              <button onclick="logoutStudio()" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm text-stone-500 hover:text-red-600 transition">
+                ออกจากระบบ
+              </button>
+            </div>
+          </div>
+
+          <!-- Free 3 Albums Quota Bar -->
+          <div class="bg-white rounded-2xl p-5 border border-stone-200/80 mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex-1">
+              <div class="flex items-center justify-between text-xs sm:text-sm font-medium mb-2">
+                <span>แพ็กเกจเริ่มต้น (Free Tier): ใช้งานได้ฟรี ${maxFree} อัลบั้ม</span>
+                <span>${usedCount} / ${maxFree} อัลบั้ม</span>
+              </div>
+              <div class="w-full h-2.5 bg-stone-100 rounded-full overflow-hidden">
+                <div class="h-full rounded-full transition-all" style="width: ${quotaPct}%; background-color: var(--accent-color);"></div>
+              </div>
+            </div>
+            ${usedCount >= maxFree ? `
+              <button onclick="ui.upgradeModalOpen=true; render();" class="px-4 py-2 rounded-xl bg-amber-500 text-white text-xs font-medium shrink-0 hover:bg-amber-600 transition">
+                ขอปลดล็อกอัลบั้มไม่จำกัด
+              </button>
+            ` : ''}
+          </div>
+
+          <!-- Albums Grid -->
+          <h2 class="text-lg font-semibold mb-4">อัลบั้มของสตูดิโอ (${myAlbums.length})</h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            ${myAlbums.map(alb => `
+              <div class="bg-white rounded-2xl overflow-hidden border border-stone-200/80 shadow-sm hover:shadow-md transition flex flex-col">
+                <div class="relative h-48 bg-stone-200">
+                  <img src="${escapeHtml(alb.coverUrl)}" class="w-full h-full object-cover" />
+                  <div class="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-transparent"></div>
+                  <div class="absolute bottom-3 left-4 right-4 text-white">
+                    <div class="font-serif-display text-xl font-semibold truncate">${escapeHtml(alb.title)}</div>
+                    <div class="text-xs opacity-85 truncate">${escapeHtml(alb.dateLocation)}</div>
+                  </div>
+                </div>
+                <div class="p-4 flex-1 flex flex-col justify-between gap-4">
+                  <div class="flex items-center justify-between text-xs text-stone-500">
+                    <span>${alb.photos.length} รูปภาพ</span>
+                    <span>${alb.showCategories ? `${alb.categories.length} หัวข้อ` : 'ปิดแถบหัวข้อ'}</span>
+                  </div>
+                  <div class="grid grid-cols-3 gap-2 text-xs font-medium">
+                    <button onclick="state.activeAlbumId='${alb.id}'; state.activeView='editor'; render();" class="py-2 rounded-xl text-white text-center" style="background-color: var(--accent-color);">
+                      แก้ไข
+                    </button>
+                    <button onclick="state.activeAlbumId='${alb.id}'; state.activeView='gallery'; render();" class="py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-center">
+                      ดูหน้าเว็บ
+                    </button>
+                    <button onclick="deleteAlbum('${alb.id}')" class="py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-center">
+                      ลบ
+                    </button>
+                  </div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderManualEditor() {
+      const album = getActiveAlbum();
+      const t = album.theme || THEME_PRESETS.ivory;
+
+      return `
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+          <!-- Top Editor Header -->
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+            <div>
+              <button onclick="state.activeView='dashboard'; render();" class="text-xs text-stone-500 hover:text-stone-900 mb-1 inline-block">← กลับไปหน้ารวมอัลบั้ม</button>
+              <h1 class="text-xl sm:text-2xl font-semibold">ปรับแต่งอัลบั้ม: ${escapeHtml(album.title)}</h1>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="ui.albumQrModalOpen=true; render();" class="px-4 py-2 rounded-xl border border-stone-300 bg-white text-xs sm:text-sm font-medium hover:bg-stone-50">
+                สร้าง QR อัลบั้ม
+              </button>
+              <button onclick="state.activeView='gallery'; render();" class="px-4 py-2 rounded-xl text-white text-xs sm:text-sm font-medium shadow-sm" style="background-color: var(--accent-color);">
+                เปิดดูหน้าลูกค้าจริง →
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <!-- LEFT: MANUAL CONTROLS (7 cols) -->
+            <div class="lg:col-span-7 bg-white rounded-3xl border border-stone-200/80 shadow-sm overflow-hidden">
+              <!-- Editor Tabs -->
+              <div class="flex border-b border-stone-200 overflow-x-auto no-scrollbar bg-stone-50/70">
+                ${[
+                  { id: 'general', label: '1. ชื่อ หน้าปก & รหัส' },
+                  { id: 'categories', label: '2. หัวข้อหมวดหมู่' },
+                  { id: 'photos', label: '3. รูป & Google Drive' },
+                  { id: 'theme', label: '4. เทมเพลต สี & ช่องรูป' }
+                ].map(tab => `
+                  <button onclick="ui.editorTab='${tab.id}'; render();" class="px-4 py-3.5 text-xs sm:text-sm font-medium whitespace-nowrap border-b-2 transition ${ui.editorTab === tab.id ? 'border-stone-900 text-stone-900 bg-white' : 'border-transparent text-stone-500 hover:text-stone-800'}">
+                    ${tab.label}
+                  </button>
+                `).join('')}
+              </div>
+
+              <div class="p-5 sm:p-6">
+                ${ui.editorTab === 'general' ? `
+                  <div class="space-y-4">
+                    <div>
+                      <label class="block text-xs font-medium text-stone-600 mb-1">ชื่ออัลบั้ม / ชื่อบ่าวสาว</label>
+                      <input type="text" value="${escapeHtml(album.title)}" oninput="updateAlbumField('title', this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-medium text-stone-600 mb-1">วันที่และสถานที่จัดงาน</label>
+                      <input type="text" value="${escapeHtml(album.dateLocation)}" oninput="updateAlbumField('dateLocation', this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-medium text-stone-600 mb-1">ข้อความต้อนรับใต้หน้าปก</label>
+                      <textarea rows="2" oninput="updateAlbumField('welcomeText', this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm">${escapeHtml(album.welcomeText)}</textarea>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label class="block text-xs font-medium text-stone-600 mb-1">ข้อความปุ่มเลือกรูป</label>
+                        <input type="text" value="${escapeHtml(album.favoriteBtnText)}" oninput="updateAlbumField('favoriteBtnText', this.value)" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm" />
+                      </div>
+                      <div>
+                        <label class="block text-xs font-medium text-stone-600 mb-1">ข้อความปุ่มดาวน์โหลด</label>
+                        <input type="text" value="${escapeHtml(album.downloadBtnText)}" oninput="updateAlbumField('downloadBtnText', this.value)" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm" />
+                      </div>
+                    </div>
+
+                    <div class="pt-2 border-t border-stone-100">
+                      <label class="block text-xs font-medium text-stone-600 mb-1">รูปภาพหน้าปก (วางลิงก์ Google Drive / URL หรืออัปโหลดจากเครื่อง)</label>
+                      <div class="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          value="${escapeHtml(album.coverUrl)}"
+                          onchange="const drvId = extractGoogleDriveId(this.value); updateAlbumField('coverUrl', drvId ? getDrivePreviewUrl(drvId) : this.value);"
+                          placeholder="วางลิงก์รูปหรือลิงก์แชร์ Google Drive"
+                          class="flex-1 px-3.5 py-2 rounded-xl border border-stone-300 text-xs"
+                        />
+                        <label class="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs font-medium cursor-pointer text-center shrink-0">
+                          อัปโหลดปกใหม่
+                          <input type="file" accept="image/*" onchange="handleLocalImageUpload(event, 'cover')" class="hidden" />
+                        </label>
+                      </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label class="block text-xs font-medium text-stone-600 mb-1">ความเข้มเงามืดบนหน้าปก (${album.coverOverlay || 40}%)</label>
+                        <input type="range" min="10" max="80" value="${album.coverOverlay || 40}" oninput="updateAlbumField('coverOverlay', Number(this.value))" class="w-full" />
+                      </div>
+                      <div>
+                        <label class="block text-xs font-medium text-stone-600 mb-1">ตั้งรหัสผ่าน PIN เข้าดูอัลบั้ม (เว้นว่างถ้าไม่ล็อก)</label>
+                        <input type="text" value="${escapeHtml(album.pinCode || '')}" oninput="updateAlbumField('pinCode', this.value)" placeholder="เช่น 1234" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm" />
+                      </div>
+                    </div>
+                  </div>
+                ` : ''}
+
+                ${ui.editorTab === 'categories' ? `
+                  <div class="space-y-5">
+                    <div class="flex items-center justify-between p-4 rounded-2xl bg-stone-50 border border-stone-200">
+                      <div>
+                        <div class="font-medium text-sm">แสดงแถบหัวข้อหมวดหมู่ (Category Tabs)</div>
+                        <div class="text-xs text-stone-500">เปิดเพื่อแยกหมวดหมู่ภาพ หรือปิดเพื่อให้รูปทั้งหมดแสดงรวมกันในหน้าเดียว</div>
+                      </div>
+                      <button onclick="updateAlbumField('showCategories', ${!album.showCategories})" class="w-12 h-7 rounded-full transition p-1 ${album.showCategories ? 'bg-emerald-600' : 'bg-stone-300'}">
+                        <div class="w-5 h-5 rounded-full bg-white shadow transition-transform ${album.showCategories ? 'translate-x-5' : 'translate-x-0'}"></div>
+                      </button>
+                    </div>
+
+                    ${album.showCategories ? `
+                      <div>
+                        <label class="block text-xs font-medium text-stone-600 mb-2">เพิ่มหัวข้อหมวดหมู่ใหม่</label>
+                        <div class="flex gap-2">
+                          <input id="new-cat-input" type="text" placeholder="เช่น พิธีสงฆ์, อาฟเตอร์ปาร์ตี้..." class="flex-1 px-3.5 py-2 rounded-xl border border-stone-300 text-sm" onkeydown="if(event.key==='Enter'){ addCategory(); }" />
+                          <button onclick="addCategory()" class="px-4 py-2 rounded-xl text-white text-xs font-medium" style="background-color: var(--accent-color);">+ เพิ่มหัวข้อ</button>
+                        </div>
+                      </div>
+
+                      <div class="space-y-2">
+                        <div class="text-xs font-medium text-stone-500">รายชื่อหัวข้อปัจจุบัน (พิมพ์แก้ไขชื่อได้ทันที)</div>
+                        ${album.categories.map((cat, idx) => `
+                          <div class="flex items-center gap-2">
+                            <input type="text" value="${escapeHtml(cat)}" onchange="renameCategory(${idx}, this.value)" class="flex-1 px-3.5 py-2 rounded-xl border border-stone-300 text-sm" />
+                            <button onclick="removeCategory(${idx})" class="px-3 py-2 rounded-xl bg-red-50 text-red-600 text-xs hover:bg-red-100">ลบ</button>
+                          </div>
+                        `).join('')}
+                      </div>
+                    ` : `
+                      <p class="text-xs text-stone-500 text-center py-6">คุณปิดการแสดงหัวข้อหมวดหมู่อยู่ รูปภาพทั้งหมดจะแสดงต่อเนื่องกันแบบคลีนๆ</p>
+                    `}
+                  </div>
+                ` : ''}
+
+                ${ui.editorTab === 'photos' ? `
+                  <div class="space-y-6">
+                    <!-- Google Drive Link Importer -->
+                    <div class="p-4 rounded-2xl bg-amber-50/60 border border-amber-200/80">
+                      <div class="flex items-center justify-between mb-2">
+                        <span class="font-semibold text-sm text-stone-900">ดึงรูปจากลิงก์ Google Drive (แนะนำ — ไม่เปลืองพื้นที่)</span>
+                        <span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">ฟรี & ไว</span>
+                      </div>
+                      <p class="text-xs text-stone-600 mb-3">ตั้งค่าแชร์ไฟล์รูปใน Google Drive เป็น <strong>"ทุกคนที่มีลิงก์ (Anyone with the link)"</strong> แล้ววางลิงก์ลงด้านล่าง (วางได้หลายลิงก์พร้อมกัน บรรทัดละ 1 ลิงก์)</p>
+                      <textarea
+                        rows="3"
+                        oninput="ui.driveInputText = this.value"
+                        placeholder="https://drive.google.com/file/d/1A2B3C4D5E.../view?usp=sharing"
+                        class="w-full p-3 rounded-xl border border-stone-300 bg-white text-xs mb-2.5"
+                      >${escapeHtml(ui.driveInputText)}</textarea>
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <select onchange="ui.driveTargetCategory = this.value" class="px-3 py-2 rounded-xl border border-stone-300 bg-white text-xs">
+                          ${album.categories.map(c => `<option value="${escapeHtml(c)}">หมวดหมู่: ${escapeHtml(c)}</option>`).join('')}
+                        </select>
+                        <button onclick="parseDriveLinks()" class="px-4 py-2 rounded-xl bg-stone-900 text-white text-xs font-medium hover:bg-stone-800">
+                          ดึงรูปพรีวิวจาก Drive
+                        </button>
+                      </div>
+
+                      ${ui.drivePreviewList.length > 0 ? `
+                        <div class="mt-4 pt-4 border-t border-amber-200">
+                          <div class="text-xs font-medium mb-2">พบ ${ui.drivePreviewList.length} รูปภาพพร้อมนำเข้า:</div>
+                          <div class="grid grid-cols-3 sm:grid-cols-4 gap-2 mb-3">
+                            ${ui.drivePreviewList.map(item => `
+                              <div class="aspect-square rounded-lg overflow-hidden bg-stone-200 border">
+                                <img src="${escapeHtml(item.url)}" onerror="this.onerror=null;this.src='${escapeHtml(item.fallbackUrl)}';" class="w-full h-full object-cover" />
+                              </div>
+                            `).join('')}
+                          </div>
+                          <button onclick="importDrivePreviews()" class="w-full py-2.5 rounded-xl text-white text-xs font-medium shadow-sm" style="background-color: var(--accent-color);">
+                            ยืนยันนำเข้าทั้ง ${ui.drivePreviewList.length} รูปเข้าอัลบั้ม
+                          </button>
+                        </div>
+                      ` : ''}
+                    </div>
+
+                    <!-- Local Device Upload -->
+                    <div class="flex items-center justify-between p-4 rounded-2xl border border-dashed border-stone-300">
+                      <div>
+                        <div class="text-sm font-medium">หรืออัปโหลดไฟล์รูปจาก iPad / คอมพิวเตอร์</div>
+                        <div class="text-xs text-stone-500">เลือกได้หลายรูปพร้อมกัน ระบบย่อขนาดให้อัตโนมัติ</div>
+                      </div>
+                      <label class="px-4 py-2.5 rounded-xl bg-stone-900 text-white text-xs font-medium cursor-pointer hover:bg-stone-800 shrink-0">
+                        + เลือกรูปภาพ
+                        <input type="file" accept="image/*" multiple onchange="handleLocalImageUpload(event, 'photos')" class="hidden" />
+                      </label>
+                    </div>
+
+                    <!-- Existing Photos List -->
+                    <div>
+                      <div class="text-xs font-semibold text-stone-600 mb-3">จัดการรูปภาพในอัลบั้ม (${album.photos.length} รูป)</div>
+                      <div class="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
+                        ${album.photos.map(p => `
+                          <div class="flex items-center gap-3 p-2.5 rounded-xl border border-stone-200 bg-stone-50/50">
+                            <img src="${escapeHtml(p.url)}" onerror="${p.fallbackUrl ? `this.onerror=null;this.src='${escapeHtml(p.fallbackUrl)}';` : ''}" class="w-14 h-14 rounded-lg object-cover shrink-0 bg-stone-200" />
+                            <div class="flex-1 min-w-0 space-y-1.5">
+                              <input type="text" value="${escapeHtml(p.caption)}" onchange="updatePhotoField('${p.id}', 'caption', this.value)" placeholder="คำบรรยายใต้ภาพ" class="w-full px-2.5 py-1 rounded-lg border border-stone-300 bg-white text-xs" />
+                              <div class="flex items-center gap-2">
+                                <select onchange="updatePhotoField('${p.id}', 'category', this.value)" class="px-2 py-1 rounded-lg border border-stone-300 bg-white text-[11px]">
+                                  ${album.categories.map(c => `<option value="${escapeHtml(c)}" ${p.category === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+                                </select>
+                                <span class="text-[11px] text-stone-400">${formatTimeThai(p.timestamp)}</span>
+                              </div>
+                            </div>
+                            <button onclick="deletePhoto('${p.id}')" class="px-2.5 py-1.5 rounded-lg text-xs text-red-600 hover:bg-red-50">ลบ</button>
+                          </div>
+                        `).join('')}
+                      </div>
+                    </div>
+                  </div>
+                ` : ''}
+
+                ${ui.editorTab === 'theme' ? `
+                  <div class="space-y-5">
+                    <div>
+                      <label class="block text-xs font-medium text-stone-600 mb-2">เลือกเทมเพลตสำเร็จรูป</label>
+                      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        ${Object.entries(THEME_PRESETS).map(([key, preset]) => `
+                          <button onclick="applyPresetTheme('${key}')" class="p-3 rounded-xl border text-left flex items-center justify-between transition ${t.preset === key ? 'border-stone-900 ring-1 ring-stone-900' : 'border-stone-200 hover:border-stone-400'}">
+                            <span class="text-xs font-medium">${preset.name}</span>
+                            <div class="flex items-center gap-1">
+                              <span class="w-4 h-4 rounded-full border border-stone-300" style="background:${preset.bgColor}"></span>
+                              <span class="w-4 h-4 rounded-full border border-stone-300" style="background:${preset.accentColor}"></span>
+                            </div>
+                          </button>
+                        `).join('')}
+                      </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-stone-100">
+                      <div>
+                        <label class="block text-[11px] text-stone-500 mb-1">สีพื้นหลัง</label>
+                        <input type="color" value="${t.bgColor}" onchange="updateAlbumTheme('bgColor', this.value)" class="w-full h-9 rounded-lg cursor-pointer" />
+                      </div>
+                      <div>
+                        <label class="block text-[11px] text-stone-500 mb-1">สีการ์ด/แถบ</label>
+                        <input type="color" value="${t.surfaceColor}" onchange="updateAlbumTheme('surfaceColor', this.value)" class="w-full h-9 rounded-lg cursor-pointer" />
+                      </div>
+                      <div>
+                        <label class="block text-[11px] text-stone-500 mb-1">สีตัวอักษร</label>
+                        <input type="color" value="${t.textColor}" onchange="updateAlbumTheme('textColor', this.value)" class="w-full h-9 rounded-lg cursor-pointer" />
+                      </div>
+                      <div>
+                        <label class="block text-[11px] text-stone-500 mb-1">สีปุ่ม/ไฮไลต์</label>
+                        <input type="color" value="${t.accentColor}" onchange="updateAlbumTheme('accentColor', this.value)" class="w-full h-9 rounded-lg cursor-pointer" />
+                      </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-stone-100">
+                      <div>
+                        <label class="block text-xs font-medium text-stone-600 mb-1">จำนวนช่องแสดงรูปบนคอมพิวเตอร์ (${t.desktopCols || 3} ช่อง)</label>
+                        <select onchange="updateAlbumTheme('desktopCols', Number(this.value))" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-sm">
+                          ${[2, 3, 4, 5].map(n => `<option value="${n}" ${(t.desktopCols || 3) === n ? 'selected' : ''}>${n} คอลัมน์</option>`).join('')}
+                        </select>
+                      </div>
+                      <div>
+                        <label class="block text-xs font-medium text-stone-600 mb-1">จำนวนช่องแสดงรูปบนโทรศัพท์ (${t.mobileCols || 2} ช่อง)</label>
+                        <select onchange="updateAlbumTheme('mobileCols', Number(this.value))" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-sm">
+                          ${[1, 2, 3].map(n => `<option value="${n}" ${(t.mobileCols || 2) === n ? 'selected' : ''}>${n} คอลัมน์</option>`).join('')}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+
+            <!-- RIGHT: LIVE DEVICE PREVIEW (5 cols) -->
+            <div class="lg:col-span-5">
+              <div class="bg-white rounded-3xl border border-stone-200/80 p-4 shadow-sm">
+                <div class="flex items-center justify-between mb-3">
+                  <span class="text-xs font-semibold text-stone-600">ตัวอย่างการแสดงผลจริง</span>
+                  <div class="inline-flex rounded-xl bg-stone-100 p-1 text-xs">
+                    <button onclick="ui.previewDevice='desktop'; render();" class="px-3 py-1 rounded-lg font-medium transition ${ui.previewDevice === 'desktop' ? 'bg-white shadow-sm text-stone-900' : 'text-stone-500'}">คอมพิวเตอร์</button>
+                    <button onclick="ui.previewDevice='mobile'; render();" class="px-3 py-1 rounded-lg font-medium transition ${ui.previewDevice === 'mobile' ? 'bg-white shadow-sm text-stone-900' : 'text-stone-500'}">โทรศัพท์</button>
+                  </div>
+                </div>
+
+                <!-- Simulated Device Frame -->
+                <div class="mx-auto transition-all duration-300 overflow-hidden border-4 border-stone-800 shadow-lg ${ui.previewDevice === 'mobile' ? 'w-[290px] rounded-[2.2rem]' : 'w-full rounded-2xl'}" style="background-color: ${t.bgColor}; color: ${t.textColor};">
+                  <!-- Mini Cover -->
+                  <div class="relative h-36 flex items-end p-4 text-white">
+                    <img src="${escapeHtml(album.coverUrl)}" class="absolute inset-0 w-full h-full object-cover" />
+                    <div class="absolute inset-0 bg-black/45"></div>
+                    <div class="relative z-10">
+                      <div class="font-serif-display text-base font-semibold leading-tight">${escapeHtml(album.title)}</div>
+                      <div class="text-[10px] opacity-85">${escapeHtml(album.dateLocation)}</div>
+                    </div>
+                  </div>
+                  <!-- Mini Tabs & Grid -->
+                  <div class="p-3">
+                    ${album.showCategories ? `
+                      <div class="flex gap-1 overflow-hidden mb-2.5">
+                        <span class="px-2 py-0.5 rounded-full text-[9px] text-white" style="background:${t.accentColor}">ทั้งหมด</span>
+                        ${album.categories.slice(0, 3).map(c => `<span class="px-2 py-0.5 rounded-full text-[9px] border opacity-75">${escapeHtml(c)}</span>`).join('')}
+                      </div>
+                    ` : ''}
+                    <div class="grid gap-1.5" style="grid-template-columns: repeat(${ui.previewDevice === 'mobile' ? (t.mobileCols || 2) : (t.desktopCols || 3)}, minmax(0, 1fr));">
+                      ${album.photos.slice(0, 6).map(p => `
+                        <div class="aspect-[4/5] rounded-lg overflow-hidden bg-stone-200">
+                          <img src="${escapeHtml(p.url)}" onerror="${p.fallbackUrl ? `this.onerror=null;this.src='${escapeHtml(p.fallbackUrl)}';` : ''}" class="w-full h-full object-cover" />
+                        </div>
+                      `).join('')}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ==========================================
+    // 9. MODALS (AUTH, GOOGLE OAUTH, ALBUM QR, BRAND)
+    // ==========================================
+    function renderModals() {
+      const album = getActiveAlbum();
+      const studio = getCurrentStudio();
+
+      return `
+        <!-- AUTH MODAL (EMAIL & GOOGLE GMAIL) -->
+        ${ui.authModalOpen ? `
+          <div class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+            <div class="bg-white text-stone-900 max-w-md w-full rounded-3xl p-6 sm:p-8 shadow-2xl relative">
+              <button onclick="ui.authModalOpen=false; render();" class="absolute top-5 right-5 w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 flex items-center justify-center text-sm">✕</button>
+
+              <div class="text-center mb-5">
+                <h2 class="font-serif-display text-2xl sm:text-3xl font-semibold">พื้นที่สำหรับช่างภาพ & สตูดิโอ</h2>
+                <p class="text-xs text-stone-500 mt-1">สร้างแกลเลอรีส่งงานของแบรนด์คุณเอง เริ่มต้นใช้งานฟรี 3 อัลบั้ม</p>
+              </div>
+
+              <!-- Continue with Google Button -->
+              <button onclick="ui.googlePickerOpen=true; render();" class="w-full py-3 px-4 rounded-xl border border-stone-300 hover:bg-stone-50 font-medium text-sm flex items-center justify-center gap-3 transition mb-4 shadow-sm">
+                <svg class="w-5 h-5" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/></svg>
+                <span>ดำเนินการต่อด้วย Google (Gmail)</span>
+              </button>
+
+              <div class="relative flex py-2 items-center mb-4">
+                <div class="flex-grow border-t border-stone-200"></div>
+                <span class="flex-shrink mx-3 text-[11px] text-stone-400">หรือใช้อีเมลสตูดิโอ</span>
+                <div class="flex-grow border-t border-stone-200"></div>
+              </div>
+
+              <!-- Login / Register Tabs -->
+              <div class="grid grid-cols-2 bg-stone-100 p-1 rounded-xl text-xs font-medium mb-4">
+                <button onclick="ui.authTab='login'; render();" class="py-2 rounded-lg transition ${ui.authTab === 'login' ? 'bg-white shadow-sm text-stone-900' : 'text-stone-500'}">เข้าสู่ระบบ</button>
+                <button onclick="ui.authTab='register'; render();" class="py-2 rounded-lg transition ${ui.authTab === 'register' ? 'bg-white shadow-sm text-stone-900' : 'text-stone-500'}">สมัครสตูดิโอใหม่</button>
+              </div>
+
+              <form onsubmit="handleEmailAuthSubmit(event)" class="space-y-3">
+                ${ui.authTab === 'register' ? `
+                  <div>
+                    <input name="studioName" type="text" required placeholder="ชื่อแบรนด์ / สตูดิโอของคุณ (เช่น Blissy Wedding)" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+                  </div>
+                ` : ''}
+                <div>
+                  <input name="email" type="email" required placeholder="อีเมล" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+                </div>
+                <div>
+                  <input name="password" type="password" required placeholder="รหัสผ่าน" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+                </div>
+                <button type="submit" class="w-full py-3 rounded-xl bg-stone-900 text-white text-sm font-medium hover:bg-stone-800 transition">
+                  ${ui.authTab === 'login' ? 'เข้าสู่ระบบหลังบ้าน' : 'สร้างบัญชีสตูดิโอฟรี (3 อัลบั้ม)'}
+                </button>
+              </form>
+
+              <!-- Quick Demo Studio Switcher -->
+              <div class="mt-5 pt-4 border-t border-stone-100">
+                <div class="text-[11px] text-stone-400 mb-2 text-center">ทดลองเข้าใช้งานหลังบ้านทันที (1 คลิก):</div>
+                <div class="grid grid-cols-2 gap-2">
+                  ${state.studios.map(s => `
+                    <button onclick="loginStudio('${s.id}')" class="px-3 py-2 rounded-xl bg-stone-50 hover:bg-stone-100 border border-stone-200 text-xs font-medium truncate">
+                      ${escapeHtml(s.name)}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- GOOGLE ACCOUNT PICKER MODAL -->
+        ${ui.googlePickerOpen ? `
+          <div class="fixed inset-0 z-[60] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+            <div class="bg-white text-stone-900 max-w-sm w-full rounded-3xl p-6 shadow-2xl relative">
+              <button onclick="ui.googlePickerOpen=false; render();" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center text-xs">✕</button>
+              <div class="text-center mb-5">
+                <div class="text-base font-semibold">เลือกบัญชี Google</div>
+                <div class="text-xs text-stone-500">เพื่อเข้าใช้งาน Lumina Studio Gallery</div>
+              </div>
+
+              <div class="space-y-2 mb-4">
+                <button onclick="selectGoogleAccount('blissy.wedding@gmail.com', 'Blissy Wedding')" class="w-full p-3 rounded-2xl border border-stone-200 hover:bg-stone-50 flex items-center gap-3 text-left">
+                  <div class="w-9 h-9 rounded-full bg-emerald-600 text-white flex items-center justify-center font-semibold text-sm">B</div>
+                  <div>
+                    <div class="text-sm font-medium">Blissy Wedding</div>
+                    <div class="text-xs text-stone-500">blissy.wedding@gmail.com</div>
+                  </div>
+                </button>
+                <button onclick="selectGoogleAccount('sincerely.studio@gmail.com', 'Sincerely Wedding')" class="w-full p-3 rounded-2xl border border-stone-200 hover:bg-stone-50 flex items-center gap-3 text-left">
+                  <div class="w-9 h-9 rounded-full bg-amber-600 text-white flex items-center justify-center font-semibold text-sm">S</div>
+                  <div>
+                    <div class="text-sm font-medium">Sincerely Wedding (สมัครใหม่)</div>
+                    <div class="text-xs text-stone-500">sincerely.studio@gmail.com</div>
+                  </div>
+                </button>
+              </div>
+
+              <form onsubmit="event.preventDefault(); selectGoogleAccount(this.gmail.value.trim(), this.gmail.value.split('@')[0]);" class="pt-3 border-t border-stone-100">
+                <label class="block text-[11px] text-stone-500 mb-1.5">หรือกรอกอีเมล @gmail.com ของคุณเอง:</label>
+                <div class="flex gap-2">
+                  <input name="gmail" type="email" required placeholder="yourname@gmail.com" class="flex-1 px-3 py-2 rounded-xl border border-stone-300 text-xs" />
+                  <button type="submit" class="px-3.5 py-2 rounded-xl bg-blue-600 text-white text-xs font-medium">ถัดไป</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- FIRST-TIME GOOGLE ONBOARDING MODAL -->
+        ${ui.googleOnboardingUser ? `
+          <div class="fixed inset-0 z-[60] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+            <div class="bg-white text-stone-900 max-w-md w-full rounded-3xl p-6 sm:p-8 shadow-2xl">
+              <h3 class="font-serif-display text-2xl font-semibold mb-1">ตั้งค่าสตูดิโอของคุณ</h3>
+              <p class="text-xs text-stone-500 mb-5">เชื่อมต่อกับ ${escapeHtml(ui.googleOnboardingUser.email)} เรียบร้อย กรุณาตั้งชื่อแบรนด์ที่จะแสดงบนหน้าแกลเลอรี</p>
+              <form onsubmit="completeGoogleOnboarding(event)" class="space-y-4">
+                <div>
+                  <label class="block text-xs font-medium text-stone-600 mb-1">ชื่อแบรนด์สตูดิโอ</label>
+                  <input name="studioName" type="text" required value="${escapeHtml(ui.googleOnboardingUser.displayName)}" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-stone-600 mb-1">เลือกสีประจำแบรนด์</label>
+                  <input name="accentColor" type="color" value="#8c6d46" class="w-full h-10 rounded-xl cursor-pointer" />
+                </div>
+                <button type="submit" class="w-full py-3 rounded-xl bg-stone-900 text-white text-sm font-medium">เริ่มต้นใช้งานฟรี 3 อัลบั้ม →</button>
+              </form>
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- ALBUM QR CODE MODAL -->
+        ${ui.albumQrModalOpen ? `
+          <div class="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+            <div class="bg-white text-stone-900 max-w-sm w-full rounded-3xl p-6 sm:p-7 shadow-2xl text-center relative">
+              <button onclick="ui.albumQrModalOpen=false; render();" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center text-xs">✕</button>
+              <h3 class="font-serif-display text-2xl font-semibold mb-1">QR Code ประจำอัลบั้ม</h3>
+              <p class="text-xs text-stone-500 mb-4">${escapeHtml(album.title)}</p>
+              <div class="bg-stone-50 p-4 rounded-2xl inline-block border border-stone-200 mb-4">
+                <canvas id="album-qr-canvas" class="w-[210px] h-[210px]"></canvas>
+              </div>
+              <p class="text-xs text-stone-500 mb-4">นำ QR นี้ไปวางบนป้ายตั้งโต๊ะหน้างาน หรือส่งให้บ่าวสาวแชร์ให้แขกสแกนดูรูปได้ทันที</p>
+              <button onclick="if(navigator.clipboard){ navigator.clipboard.writeText(buildShareUrl('${album.id}')); showToast('คัดลอกลิงก์อัลบั้มแล้ว!'); }" class="w-full py-2.5 rounded-xl bg-stone-900 text-white text-xs font-medium">
+                คัดลอกลิงก์อัลบั้ม
+              </button>
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- BRAND SETTINGS MODAL -->
+        ${ui.brandModalOpen && studio ? `
+          <div class="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+            <div class="bg-white text-stone-900 max-w-md w-full rounded-3xl p-6 sm:p-7 shadow-2xl relative">
+              <button onclick="ui.brandModalOpen=false; render();" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center text-xs">✕</button>
+              <h3 class="text-lg font-semibold mb-4">ตั้งค่าแบรนด์สตูดิโอ</h3>
+              <form onsubmit="saveBrandSettings(event)" class="space-y-3.5">
+                <div>
+                  <label class="block text-xs text-stone-500 mb-1">ชื่อแบรนด์ / สตูดิโอ</label>
+                  <input name="name" type="text" required value="${escapeHtml(studio.name)}" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs text-stone-500 mb-1">สโลแกนใต้ชื่อแบรนด์</label>
+                  <input name="tagline" type="text" value="${escapeHtml(studio.tagline || '')}" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs text-stone-500 mb-1">สีประจำแบรนด์</label>
+                  <input name="accentColor" type="color" value="${studio.accentColor || '#8c6d46'}" class="w-full h-9 rounded-xl cursor-pointer" />
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                  <div>
+                    <label class="block text-[11px] text-stone-500 mb-1">LINE ID</label>
+                    <input name="contactLine" type="text" value="${escapeHtml(studio.contactLine || '')}" class="w-full px-2.5 py-2 rounded-xl border border-stone-300 text-xs" />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] text-stone-500 mb-1">Instagram</label>
+                    <input name="contactIg" type="text" value="${escapeHtml(studio.contactIg || '')}" class="w-full px-2.5 py-2 rounded-xl border border-stone-300 text-xs" />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] text-stone-500 mb-1">เบอร์โทร</label>
+                    <input name="contactPhone" type="text" value="${escapeHtml(studio.contactPhone || '')}" class="w-full px-2.5 py-2 rounded-xl border border-stone-300 text-xs" />
+                  </div>
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-stone-900 text-white text-sm font-medium mt-2">บันทึกข้อมูลแบรนด์</button>
+              </form>
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- QUOTA UPGRADE MODAL -->
+        ${ui.upgradeModalOpen ? `
+          <div class="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+            <div class="bg-white text-stone-900 max-w-sm w-full rounded-3xl p-6 text-center shadow-2xl relative">
+              <button onclick="ui.upgradeModalOpen=false; render();" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center text-xs">✕</button>
+              <h3 class="font-serif-display text-2xl font-semibold mb-2">ครบโควตาฟรี 3 อัลบั้มแล้ว</h3>
+              <p class="text-xs text-stone-500 leading-relaxed mb-5">แพ็กเกจเริ่มต้นรองรับการสร้างฟรี 3 อัลบั้ม คุณสามารถลบอัลบั้มเก่าที่ส่งงานเสร็จแล้ว หรือแจ้งแอดมินเพื่ออัปเกรดเป็นแพ็กเกจไม่จำกัดอัลบั้ม</p>
+              <button onclick="ui.upgradeModalOpen=false; showToast('ส่งคำขออัปเกรดไปยังแอดมินเรียบร้อยแล้ว!'); render();" class="w-full py-2.5 rounded-xl bg-amber-500 text-white text-xs font-medium">
+                ส่งคำขออัปเกรดแพ็กเกจ
+              </button>
+            </div>
+          </div>
+        ` : ''}
+      `;
+    }
+
+    // ==========================================
+    // 10. MAIN RENDER & URL QUERY INIT
+    // ==========================================
+    function render() {
+      const album = getActiveAlbum();
+      applyThemeVariables(album);
+
+      let mainHtml = '';
+      if (state.activeView === 'dashboard' && getCurrentStudio()) {
+        mainHtml = renderDashboard();
+      } else if (state.activeView === 'editor' && getCurrentStudio()) {
+        mainHtml = renderManualEditor();
+      } else {
+        state.activeView = 'gallery';
+        mainHtml = renderClientGallery();
+      }
+
+      document.getElementById('app').innerHTML = `
+        ${renderTopNav()}
+        ${mainHtml}
+        ${renderLightbox()}
+        ${renderSlideshowModal()}
+        ${renderModals()}
+      `;
+
+      renderAllQRCodes();
+    }
+
+    // Check deep links (?album=...&photo=...)
+    (function initFromUrl() {
+      const params = new URLSearchParams(window.location.search);
+      const albParam = params.get('album');
+      const photoParam = params.get('photo');
+      if (albParam && state.albums.some(a => a.id === albParam)) {
+        state.activeAlbumId = albParam;
+        state.activeView = 'gallery';
+      }
+      if (photoParam) {
+        const alb = getActiveAlbum();
+        if (alb.photos.some(p => p.id === photoParam)) {
+          ui.lightboxPhotoId = photoParam;
+          ui.qrMode = 'photo';
+        }
+      }
+    })();
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e) => {
+      if (ui.lightboxPhotoId) {
+        if (e.key === 'ArrowRight') navigateLightbox(1);
+        if (e.key === 'ArrowLeft') navigateLightbox(-1);
+        if (e.key === 'Escape') closeLightbox();
+      } else if (ui.slideshowOpen) {
+        if (e.key === 'ArrowRight') { stepSlideshow(1); resetSlideshowTimer(); }
+        if (e.key === 'ArrowLeft') { stepSlideshow(-1); resetSlideshowTimer(); }
+        if (e.key === 'Escape') stopSlideshow();
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>
