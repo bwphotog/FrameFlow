@@ -371,7 +371,6 @@
     function extractGoogleDriveId(url) {
       if (!url) return null;
       const trimmed = url.trim();
-      // Match /d/FILE_ID/ or id=FILE_ID
       const patterns = [
         /\/file\/d\/([a-zA-Z0-9_-]{15,})/,
         /\/d\/([a-zA-Z0-9_-]{15,})/,
@@ -430,9 +429,11 @@
     // ==========================================
     function renderAllQRCodes() {
       const album = getActiveAlbum();
-      // 1. Album QR Modal
+      if (!album || typeof QRious === 'undefined') return;
+
+      // 1. Album Modal QR
       const albumCanvas = document.getElementById('album-qr-canvas');
-      if (albumCanvas && typeof QRious !== 'undefined') {
+      if (albumCanvas && ui.albumQrModalOpen) {
         new QRious({
           element: albumCanvas,
           value: buildShareUrl(album.id),
@@ -445,7 +446,7 @@
 
       // 2. Lightbox Bottom-Right QR
       const lbCanvas = document.getElementById('lightbox-qr-canvas');
-      if (lbCanvas && ui.lightboxPhotoId && typeof QRious !== 'undefined') {
+      if (lbCanvas && ui.lightboxPhotoId) {
         const targetUrl = ui.qrMode === 'photo'
           ? buildShareUrl(album.id, ui.lightboxPhotoId)
           : buildShareUrl(album.id);
@@ -461,7 +462,7 @@
 
       // 3. Slideshow Bottom-Right QR
       const ssCanvas = document.getElementById('slideshow-qr-canvas');
-      if (ssCanvas && ui.slideshowOpen && typeof QRious !== 'undefined') {
+      if (ssCanvas && ui.slideshowOpen) {
         const photos = getFilteredSortedPhotos(album);
         const currentPhoto = photos[ui.slideshowIndex] || photos[0];
         const targetUrl = (ui.qrMode === 'photo' && currentPhoto)
@@ -566,18 +567,18 @@
 
     function copyFavoriteList() {
       const album = getActiveAlbum();
-      const liked = album.photos.filter(p => p.liked);
+      const liked = (album.photos || []).filter(p => p.liked);
       if (!liked.length) {
         showToast('ยังไม่มีรูปที่กดหัวใจเลือกไว้ครับ', 'error');
         return;
       }
-      const text = `รายการรูปที่เลือกจากอัลบั้ม "${album.title}" (${liked.length} รูป):
-` +
-        liked.map((p, i) => `${i + 1}. ${p.caption || p.id}`).join('
-');
+      const text = `รายการรูปที่เลือกจากอัลบั้ม "${album.title}" (${liked.length} รูป):\n` +
+        liked.map((p, i) => `${i + 1}. ${p.caption || p.id}`).join('\n');
       if (navigator.clipboard) {
         navigator.clipboard.writeText(text).then(() => {
           showToast(`คัดลอกรายชื่อ ${liked.length} รูปที่เลือกแล้ว ส่งให้ช่างภาพทาง LINE ได้เลย!`);
+        }).catch(() => {
+          showToast('ไม่สามารถคัดลอกได้ กรุณาลองใหม่', 'error');
         });
       } else {
         showToast(`เลือกรูปไว้ทั้งหมด ${liked.length} รูป`);
@@ -925,8 +926,7 @@
 
     // Google Drive Bulk Parser & Importer
     function parseDriveLinks() {
-      const lines = ui.driveInputText.split(/[
-,\s]+/).filter(Boolean);
+      const lines = ui.driveInputText.split(/[\r\n,\s]+/).filter(Boolean);
       const previews = [];
       const seen = new Set();
       lines.forEach((line, i) => {
