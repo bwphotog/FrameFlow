@@ -441,7 +441,30 @@
       driveInputText: '',
       drivePreviewList: [],
       driveTargetCategory: '',
-      uploadResolution: '2048'
+      uploadResolution: '2048',
+      deletedCategoryHistory: [],
+      categoryPresets: {
+        wedding_full: {
+          label: '💍 งานแต่งครบชุด (เช้า-เย็น)',
+          items: ['พิธีสงฆ์', 'แห่ขันหมาก', 'พิธีสู่ขอ & สวมแหวน', 'พิธีหลั่งน้ำพระพุทธมนต์', 'ถ่ายภาพหน้า Backdrop', 'พิธีฉลองมงคลสมรส', 'After Party']
+        },
+        wedding_evening: {
+          label: '🥂 งานเลี้ยงฉลองเย็น',
+          items: ['บรรยากาศหน้างาน', 'ถ่ายภาพหน้า Backdrop', 'เปิดตัวบ่าวสาว & ตัดเค้ก', 'โยนช่อดอกไม้', 'After Party']
+        },
+        graduation: {
+          label: '🎓 ถ่ายภาพรับปริญญา',
+          items: ['ชุดครุยเต็มยศ', 'ถ่ายกับครอบครัว', 'ถ่ายกับกลุ่มเพื่อน', 'มุมแลนด์มาร์ก & แคนดิด']
+        },
+        event: {
+          label: '🎤 งานอีเวนต์ / สัมมนา',
+          items: ['ลงทะเบียน & Backdrop', 'บรรยากาศบนเวที', 'ผู้บริหาร & วิทยากร', 'กิจกรรม & กาลาดินเนอร์']
+        },
+        prewedding: {
+          label: '🌿 พรีเวดดิ้ง / สตูดิโอ',
+          items: ['ชุดไทย', 'ชุดราตรี / สูท', 'ชุดลำลอง Casual', 'มุมแสงธรรมชาติ']
+        }
+      }
     };
 
     let slideshowTimer = null;
@@ -1241,17 +1264,89 @@
       render();
     }
 
-    function addCategory() {
+    // ==========================================
+    // CATEGORY MANAGEMENT (ADD / PRESET / SUGGEST / REORDER / UNDO)
+    // ==========================================
+    function addCategory(customVal = null) {
       const input = document.getElementById('new-cat-input');
-      if (!input) return;
-      const val = input.value.trim();
+      const val = (customVal !== null ? customVal : (input ? input.value : '')).trim();
       if (!val) return;
       const album = getActiveAlbum();
       if (!album.categories.includes(val)) {
         album.categories.push(val);
+        ui.deletedCategoryHistory = ui.deletedCategoryHistory.filter(item => item.name !== val);
+        if (input && customVal === null) input.value = '';
         saveState();
         render();
+        showToast(`เพิ่มหมวดหมู่ "${val}" แล้ว`);
+      } else {
+        showToast('มีชื่อหมวดหมู่นี้อยู่ในอัลบั้มแล้วครับ', 'error');
       }
+    }
+
+    function applyCategoryPreset(presetKey, mode = 'append') {
+      const preset = ui.categoryPresets[presetKey];
+      if (!preset) return;
+      const album = getActiveAlbum();
+      if (mode === 'replace') {
+        album.categories = [...preset.items];
+        showToast(`จัดชุดหัวข้อ "${preset.label}" เรียบร้อย`);
+      } else {
+        let added = 0;
+        preset.items.forEach(item => {
+          if (!album.categories.includes(item)) {
+            album.categories.push(item);
+            ui.deletedCategoryHistory = ui.deletedCategoryHistory.filter(h => h.name !== item);
+            added++;
+          }
+        });
+        if (added > 0) {
+          showToast(`เพิ่มหัวข้อจาก "${preset.label}" เข้ามา ${added} หมวดหมู่`);
+        } else {
+          showToast('หัวข้อในชุดนี้มีอยู่ในอัลบั้มครบแล้วครับ');
+        }
+      }
+      saveState();
+      render();
+    }
+
+    function suggestSmartCategory() {
+      const album = getActiveAlbum();
+      const titleLower = (album.title || '').toLowerCase();
+      let pool = [
+        'ไฮไลต์ประจำวัน', 'ภาพบรรยากาศ', 'ช่วงพิธีการ', 'ภาพหมู่ & ครอบครัว',
+        'แคนดิดธรรมชาติ', 'ช่วงเวลาสุดประทับใจ', 'ภาพพอร์ตเทรตเดี่ยว',
+        'ถ่ายภาพหน้า Backdrop', 'After Party', 'เบื้องหลังรอยยิ้ม'
+      ];
+      if (titleLower.includes('wedding') || titleLower.includes('แต่ง') || titleLower.includes('vows')) {
+        pool = ['พิธีสงฆ์', 'แห่ขันหมาก', 'พิธีสู่ขอ & สวมแหวน', 'พิธีหลั่งน้ำพระพุทธมนต์', 'รับไหว้ผู้ใหญ่', 'ถ่ายภาพหน้า Backdrop', 'เปิดตัวบ่าวสาว', 'ตัดเค้ก & รินแชมเปญ', 'โยนช่อดอกไม้', 'After Party'];
+      } else if (titleLower.includes('รับปริญญา') || titleLower.includes('grad')) {
+        pool = ['ชุดครุยเดี่ยว', 'ถ่ายกับครอบครัว', 'ถ่ายกับแก๊งเพื่อน', 'ภาพแคนดิดเดินเล่น', 'มุมตึกคณะ'];
+      }
+
+      const available = pool.filter(c => !album.categories.includes(c));
+      if (available.length === 0) {
+        showToast('คุณมีหัวข้อแนะนำครบทุกหมวดแล้วครับ!');
+        return;
+      }
+      const picked = available[Math.floor(Math.random() * available.length)];
+      const input = document.getElementById('new-cat-input');
+      if (input) {
+        input.value = picked;
+        input.focus();
+      }
+      showToast(`แนะนำหัวข้อ: "${picked}" กดปุ่ม + เพิ่มหมวดหมู่ ได้เลย`);
+    }
+
+    function moveCategory(idx, dir) {
+      const album = getActiveAlbum();
+      const targetIdx = idx + dir;
+      if (targetIdx < 0 || targetIdx >= album.categories.length) return;
+      const temp = album.categories[idx];
+      album.categories[idx] = album.categories[targetIdx];
+      album.categories[targetIdx] = temp;
+      saveState();
+      render();
     }
 
     function renameCategory(idx, newName) {
@@ -1267,9 +1362,40 @@
 
     function removeCategory(idx) {
       const album = getActiveAlbum();
+      const removedName = album.categories[idx];
+      const affectedPhotoIds = album.photos
+        .filter(p => p.category === removedName)
+        .map(p => p.id);
+
+      ui.deletedCategoryHistory = [
+        { name: removedName, index: idx, photoIds: affectedPhotoIds },
+        ...ui.deletedCategoryHistory.filter(item => item.name !== removedName)
+      ].slice(0, 10);
+
       album.categories.splice(idx, 1);
       saveState();
       render();
+      showToast(`ลบ "${removedName}" แล้ว (คลิกกู้คืนด้านล่างได้หากเปลี่ยนใจ)`);
+    }
+
+    function restoreDeletedCategory(name) {
+      const album = getActiveAlbum();
+      const record = ui.deletedCategoryHistory.find(item => item.name === name);
+      if (!record) return;
+
+      if (!album.categories.includes(record.name)) {
+        const insertAt = Math.min(record.index, album.categories.length);
+        album.categories.splice(insertAt, 0, record.name);
+      }
+      record.photoIds.forEach(pid => {
+        const photo = album.photos.find(p => p.id === pid);
+        if (photo) photo.category = record.name;
+      });
+
+      ui.deletedCategoryHistory = ui.deletedCategoryHistory.filter(item => item.name !== name);
+      saveState();
+      render();
+      showToast(`กู้คืนหมวดหมู่ "${record.name}" กลับมาเรียบร้อย!`);
     }
 
     // Google Drive Bulk Parser & Importer
@@ -2149,27 +2275,80 @@
                       <div class="text-sm font-semibold text-stone-900">แสดงแถบหมวดหมู่ให้ลูกค้าเลือกกรอง</div>
                       <p class="text-xs text-stone-500 mt-0.5">หากปิดไว้ หน้าลูกค้าจะแสดงรูปทั้งหมดรวมกันแบบคลีนๆ</p>
                     </div>
-                    <label class="relative inline-flex items-center cursor-pointer">
+                    <label class="relative inline-flex items-center cursor-pointer shrink-0">
                       <input type="checkbox" ${album.showCategories ? 'checked' : ''} onchange="updateAlbumField('showCategories', this.checked)" class="sr-only peer">
                       <div class="w-11 h-6 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-stone-900"></div>
                     </label>
                   </div>
 
-                  <div>
-                    <label class="block text-xs font-semibold text-stone-700 mb-2">รายชื่อหมวดหมู่ในอัลบั้มนี้ (แก้ไขชื่อหรือลบได้อิสระ)</label>
-                    <div class="space-y-2 mb-3">
-                      ${album.categories.map((cat, idx) => `
-                        <div class="flex items-center gap-2">
-                          <input type="text" value="${escapeHtml(cat)}" onchange="renameCategory(${idx}, this.value)" class="flex-1 px-3.5 py-2 rounded-xl border border-stone-300 text-sm" />
-                          <button onclick="removeCategory(${idx})" class="px-3 py-2 rounded-xl text-xs text-red-600 hover:bg-red-50 border border-red-200">ลบ</button>
-                        </div>
+                  <!-- ชุดหัวข้อสำเร็จรูป -->
+                  <div class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                      <span class="text-xs font-semibold text-stone-800">จัดชุดหัวข้ออัตโนมัติตามประเภทงาน</span>
+                      <span class="text-[11px] text-stone-500">คลิกเพื่อเติมหมวดหมู่ทันที</span>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                      ${Object.entries(ui.categoryPresets).map(([key, p]) => `
+                        <button type="button" onclick="applyCategoryPreset('${key}', 'append')" class="px-3 py-1.5 rounded-full bg-white border border-stone-300 text-xs font-medium text-stone-700 hover:border-stone-900 hover:text-stone-900 transition">
+                          + ${escapeHtml(p.label)}
+                        </button>
                       `).join('')}
                     </div>
-                    <div class="flex gap-2">
-                      <input id="new-cat-input" type="text" placeholder="พิมพ์ชื่อหมวดหมู่ใหม่ เช่น พรีเวดดิ้ง, After Party..." class="flex-1 px-3.5 py-2 rounded-xl border border-stone-300 text-sm" onkeydown="if(event.key==='Enter'){ event.preventDefault(); addCategory(); }" />
-                      <button onclick="addCategory()" class="px-4 py-2 rounded-xl bg-stone-900 text-white text-xs font-medium">+ เพิ่มหมวดหมู่</button>
+                  </div>
+
+                  <!-- รายชื่อหมวดหมู่ปัจจุบัน (จัดลำดับ / แก้ชื่อ / ลบ) -->
+                  <div>
+                    <div class="flex items-center justify-between mb-2">
+                      <label class="block text-xs font-semibold text-stone-700">รายชื่อหมวดหมู่ในอัลบั้มนี้ (${album.categories.length} หัวข้อ)</label>
+                      <span class="text-[11px] text-stone-400">กดลูกศรเพื่อเรียงลำดับ</span>
+                    </div>
+                    <div class="space-y-2 mb-3">
+                      ${album.categories.map((cat, idx) => {
+                        const photoCount = album.photos.filter(p => p.category === cat).length;
+                        return `
+                          <div class="flex items-center gap-1.5">
+                            <div class="flex flex-col shrink-0">
+                              <button type="button" onclick="moveCategory(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="px-1.5 py-0.5 text-[10px] rounded border border-stone-200 hover:bg-stone-100 disabled:opacity-30">▲</button>
+                              <button type="button" onclick="moveCategory(${idx}, 1)" ${idx === album.categories.length - 1 ? 'disabled' : ''} class="px-1.5 py-0.5 text-[10px] rounded border border-stone-200 hover:bg-stone-100 disabled:opacity-30 mt-0.5">▼</button>
+                            </div>
+                            <div class="relative flex-1">
+                              <input type="text" value="${escapeHtml(cat)}" onchange="renameCategory(${idx}, this.value)" class="w-full pl-3.5 pr-16 py-2.5 rounded-xl border border-stone-300 text-sm" />
+                              <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-stone-400">${photoCount} รูป</span>
+                            </div>
+                            <button type="button" onclick="removeCategory(${idx})" class="px-3 py-2.5 rounded-xl text-xs text-red-600 hover:bg-red-50 border border-red-200 shrink-0">ลบ</button>
+                          </div>
+                        `;
+                      }).join('')}
+                    </div>
+
+                    <!-- เพิ่มหมวดหมู่ใหม่ + ปุ่มคิดชื่อหัวข้อให้ -->
+                    <div class="flex flex-col sm:flex-row gap-2">
+                      <input id="new-cat-input" type="text" placeholder="พิมพ์ชื่อหมวดหมู่ใหม่ เช่น พรีเวดดิ้ง, After Party..." class="flex-1 px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" onkeydown="if(event.key==='Enter'){ event.preventDefault(); addCategory(); }" />
+                      <div class="flex gap-2 shrink-0">
+                        <button type="button" onclick="suggestSmartCategory()" class="px-3.5 py-2.5 rounded-xl border border-stone-300 bg-stone-50 hover:bg-stone-100 text-stone-800 text-xs font-medium">
+                          ✨ คิดชื่อให้
+                        </button>
+                        <button type="button" onclick="addCategory()" class="px-4 py-2.5 rounded-xl bg-stone-900 text-white text-xs font-medium hover:bg-stone-800">
+                          + เพิ่มหมวดหมู่
+                        </button>
+                      </div>
                     </div>
                   </div>
+
+                  <!-- ประวัติหมวดหมู่ที่เพิ่งลบ (กดกู้คืนได้ไม่หายถาวร) -->
+                  ${ui.deletedCategoryHistory.length > 0 ? `
+                    <div class="p-3.5 rounded-2xl bg-stone-50 border border-dashed border-stone-300">
+                      <div class="text-[11px] font-semibold text-stone-600 mb-2">หมวดหมู่ที่เพิ่งลบ (คลิกเพื่อกู้คืนกลับเข้าอัลบั้ม):</div>
+                      <div class="flex flex-wrap gap-1.5">
+                        ${ui.deletedCategoryHistory.map(item => `
+                          <button type="button" onclick="restoreDeletedCategory('${escapeHtml(item.name)}')" class="px-3 py-1 rounded-full bg-white border border-stone-300 text-xs text-stone-700 hover:bg-stone-900 hover:text-white transition flex items-center gap-1">
+                            <span>↩</span>
+                            <span>${escapeHtml(item.name)}</span>
+                          </button>
+                        `).join('')}
+                      </div>
+                    </div>
+                  ` : ''}
                 ` : ''}
 
                 ${ui.editorTab === 'photos' ? `
