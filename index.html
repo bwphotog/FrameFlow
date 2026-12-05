@@ -1506,79 +1506,83 @@
             </p>
           ` : ''}
 
-          <!-- TOOLBAR: CATEGORIES, GRID 3/4/6/8, SORT, FAVORITES, MULTI-SELECT DOWNLOAD, SLIDESHOW -->
-          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 mb-6 border-b" style="border-color: var(--border-color);">
-            <!-- Category Tabs -->
-            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 lg:pb-0">
-              ${album.showCategories ? `
-                <button onclick="setCategory('ALL')" class="px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap transition ${ui.selectedCategory === 'ALL' ? 'text-white shadow-sm' : 'opacity-70 hover:opacity-100 border'}" style="${ui.selectedCategory === 'ALL' ? 'background-color: var(--accent-color);' : 'border-color: var(--border-color);'}">
+          <!-- CLEAN TWO-TIER TOOLBAR: ROW 1 = CATEGORIES, ROW 2 = GRID 3/4/6/8 & CONTROLS -->
+          <div class="space-y-4 pb-6 mb-6 border-b" style="border-color: var(--border-color);">
+            <!-- Row 1: Category Pills (Full Width, Never Clipped) -->
+            ${album.showCategories ? `
+              <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                <button onclick="setCategory('ALL')" class="px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition ${ui.selectedCategory === 'ALL' ? 'text-white shadow-sm' : 'opacity-75 hover:opacity-100 border'}" style="${ui.selectedCategory === 'ALL' ? 'background-color: var(--accent-color);' : 'background-color: var(--surface-color); border-color: var(--border-color);'}">
                   ทั้งหมด (${album.photos.length})
                 </button>
                 ${album.categories.map(cat => {
                   const count = album.photos.filter(p => p.category === cat).length;
                   const active = ui.selectedCategory === cat;
                   return `
-                    <button onclick="setCategory('${escapeHtml(cat)}')" class="px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap transition ${active ? 'text-white shadow-sm' : 'opacity-70 hover:opacity-100 border'}" style="${active ? 'background-color: var(--accent-color);' : 'border-color: var(--border-color);'}">
+                    <button onclick="setCategory('${escapeHtml(cat)}')" class="px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition ${active ? 'text-white shadow-sm' : 'opacity-75 hover:opacity-100 border'}" style="${active ? 'background-color: var(--accent-color);' : 'background-color: var(--surface-color); border-color: var(--border-color);'}">
                       ${escapeHtml(cat)} (${count})
                     </button>
                   `;
                 }).join('')}
-              ` : `
-                <div class="text-xs sm:text-sm opacity-70 font-medium">แสดงภาพทั้งหมด ${photos.length} รายการ</div>
-              `}
-            </div>
+              </div>
+            ` : ''}
 
-            <!-- Sort, Grid Columns (3/4/6/8) & Action Controls -->
-            <div class="flex flex-wrap items-center gap-2">
-              <!-- Live Grid Switcher: Desktop 3 / 4 / 6 / 8 -->
-              <div class="hidden md:inline-flex items-center rounded-full p-1 border" title="เลือกจำนวนตารางการโชว์ภาพ" style="background-color: var(--surface-color); border-color: var(--border-color);">
-                <span class="pl-2 pr-1 text-[11px] opacity-60 flex items-center gap-1">
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
-                </span>
-                ${[3, 4, 6, 8].map(n => `
-                  <button onclick="setLiveDesktopCols(${n})" class="w-6 h-6 rounded-full text-[11px] font-semibold transition flex items-center justify-center ${deskCols === n ? 'text-white shadow-sm' : 'opacity-65 hover:opacity-100'}" style="${deskCols === n ? 'background-color: var(--accent-color);' : ''}">
-                    ${n}
+            <!-- Row 2: Photo Count (Left) + Grid Switcher & Action Controls (Right, Single Line) -->
+            <div class="flex flex-wrap items-center justify-between gap-2.5">
+              <div class="text-xs sm:text-sm opacity-65 font-medium">
+                แสดงภาพ ${photos.length} รายการ
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <!-- Live Grid Switcher: Desktop 3 / 4 / 6 / 8 -->
+                <div class="hidden md:inline-flex items-center rounded-full p-1 border" title="เลือกจำนวนตารางการโชว์ภาพ" style="background-color: var(--surface-color); border-color: var(--border-color);">
+                  <span class="pl-2 pr-1 text-[11px] opacity-60 flex items-center">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                  </span>
+                  ${[3, 4, 6, 8].map(n => `
+                    <button onclick="setLiveDesktopCols(${n})" class="w-6 h-6 rounded-full text-[11px] font-semibold transition flex items-center justify-center ${deskCols === n ? 'text-white shadow-sm' : 'opacity-65 hover:opacity-100'}" style="${deskCols === n ? 'background-color: var(--accent-color);' : ''}">
+                      ${n}
+                    </button>
+                  `).join('')}
+                </div>
+
+                <!-- Live Grid Switcher: Mobile 1 / 2 / 3 / 4 -->
+                <div class="inline-flex md:hidden items-center rounded-full p-1 border" title="เลือกจำนวนคอลัมน์บนมือถือ" style="background-color: var(--surface-color); border-color: var(--border-color);">
+                  ${[1, 2, 3, 4].map(n => `
+                    <button onclick="setLiveMobileCols(${n})" class="w-6 h-6 rounded-full text-[11px] font-semibold transition flex items-center justify-center ${mobCols === n ? 'text-white shadow-sm' : 'opacity-65 hover:opacity-100'}" style="${mobCols === n ? 'background-color: var(--accent-color);' : ''}">
+                      ${n}
+                    </button>
+                  `).join('')}
+                </div>
+
+                <!-- Sort Newest / Oldest -->
+                <div class="inline-flex rounded-full p-1 border" style="background-color: var(--surface-color); border-color: var(--border-color);">
+                  <button onclick="setSortOrder('newest')" class="px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition ${ui.sortOrder === 'newest' ? 'text-white shadow-sm' : 'opacity-70'}" style="${ui.sortOrder === 'newest' ? 'background-color: var(--accent-color);' : ''}">
+                    ภาพล่าสุด
                   </button>
-                `).join('')}
-              </div>
-
-              <!-- Live Grid Switcher: Mobile 1 / 2 / 3 / 4 -->
-              <div class="inline-flex md:hidden items-center rounded-full p-1 border" title="เลือกจำนวนคอลัมน์บนมือถือ" style="background-color: var(--surface-color); border-color: var(--border-color);">
-                ${[1, 2, 3, 4].map(n => `
-                  <button onclick="setLiveMobileCols(${n})" class="w-6 h-6 rounded-full text-[11px] font-semibold transition flex items-center justify-center ${mobCols === n ? 'text-white shadow-sm' : 'opacity-65 hover:opacity-100'}" style="${mobCols === n ? 'background-color: var(--accent-color);' : ''}">
-                    ${n}
+                  <button onclick="setSortOrder('oldest')" class="px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition ${ui.sortOrder === 'oldest' ? 'text-white shadow-sm' : 'opacity-70'}" style="${ui.sortOrder === 'oldest' ? 'background-color: var(--accent-color);' : ''}">
+                    รูปเก่า
                   </button>
-                `).join('')}
-              </div>
+                </div>
 
-              <!-- Sort Newest / Oldest -->
-              <div class="inline-flex rounded-full p-1 border" style="background-color: var(--surface-color); border-color: var(--border-color);">
-                <button onclick="setSortOrder('newest')" class="px-3 py-1 rounded-full text-xs font-medium transition ${ui.sortOrder === 'newest' ? 'text-white shadow-sm' : 'opacity-70'}" style="${ui.sortOrder === 'newest' ? 'background-color: var(--accent-color);' : ''}">
-                  ภาพล่าสุด
+                <!-- Favorites Filter -->
+                <button onclick="toggleOnlyFavorites()" class="px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border flex items-center gap-1.5 transition ${ui.onlyFavorites ? 'bg-rose-500 text-white border-rose-500' : 'hover:opacity-90'}" style="${!ui.onlyFavorites ? 'background-color: var(--surface-color); border-color: var(--border-color);' : ''}">
+                  <span>♥</span>
+                  <span>${escapeHtml(album.favoriteBtnText || 'รูปที่ถูกใจ')}</span>
+                  <span class="px-1.5 py-0.2 rounded-full text-[11px] ${ui.onlyFavorites ? 'bg-white/20' : 'bg-stone-500/15'}">${likedCount}</span>
                 </button>
-                <button onclick="setSortOrder('oldest')" class="px-3 py-1 rounded-full text-xs font-medium transition ${ui.sortOrder === 'oldest' ? 'text-white shadow-sm' : 'opacity-70'}" style="${ui.sortOrder === 'oldest' ? 'background-color: var(--accent-color);' : ''}">
-                  รูปเก่า
+
+                <!-- Multi-select Download Mode Toggle (Max 15 photos) -->
+                <button onclick="toggleSelectMode()" class="px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border flex items-center gap-1.5 transition ${ui.selectMode ? 'bg-stone-900 text-white border-stone-900 shadow-sm' : 'hover:opacity-90'}" style="${!ui.selectMode ? 'background-color: var(--surface-color); border-color: var(--border-color);' : ''}">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+                  <span>${ui.selectMode ? 'ปิดโหมดเลือกโหลด' : 'เลือกรูปดาวน์โหลด'}</span>
+                </button>
+
+                <!-- Slideshow Button -->
+                <button onclick="startSlideshow()" class="px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border flex items-center gap-1.5 transition hover:opacity-90" style="background-color: var(--surface-color); border-color: var(--border-color);">
+                  <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                  <span>สไลด์พรีวิว</span>
                 </button>
               </div>
-
-              <!-- Favorites Filter -->
-              <button onclick="toggleOnlyFavorites()" class="px-3.5 py-1.5 rounded-full text-xs font-medium border flex items-center gap-1.5 transition ${ui.onlyFavorites ? 'bg-rose-500 text-white border-rose-500' : 'hover:opacity-90'}" style="${!ui.onlyFavorites ? 'background-color: var(--surface-color); border-color: var(--border-color);' : ''}">
-                <span>♥</span>
-                <span>${escapeHtml(album.favoriteBtnText || 'รูปที่ถูกใจ')}</span>
-                <span class="px-1.5 py-0.2 rounded-full text-[11px] ${ui.onlyFavorites ? 'bg-white/20' : 'bg-stone-500/15'}">${likedCount}</span>
-              </button>
-
-              <!-- Multi-select Download Mode Toggle (Max 15 photos) -->
-              <button onclick="toggleSelectMode()" class="px-3.5 py-1.5 rounded-full text-xs font-medium border flex items-center gap-1.5 transition ${ui.selectMode ? 'bg-stone-900 text-white border-stone-900 shadow-sm' : 'hover:opacity-90'}" style="${!ui.selectMode ? 'background-color: var(--surface-color); border-color: var(--border-color);' : ''}">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
-                <span>${ui.selectMode ? 'ปิดโหมดเลือกโหลด' : 'เลือกรูปดาวน์โหลด'}</span>
-              </button>
-
-              <!-- Slideshow Button -->
-              <button onclick="startSlideshow()" class="px-3.5 py-1.5 rounded-full text-xs font-medium border flex items-center gap-1.5 transition hover:opacity-90" style="background-color: var(--surface-color); border-color: var(--border-color);">
-                <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                <span>สไลด์พรีวิว</span>
-              </button>
             </div>
           </div>
 
