@@ -25,6 +25,7 @@
       color: var(--text-color);
       transition: background-color 0.3s ease, color 0.3s ease;
       -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
     }
     .font-serif-display {
       font-family: 'Cormorant Garamond', 'Prompt', serif;
@@ -49,8 +50,14 @@
       }
     }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: rgba(120, 113, 108, 0.3); border-radius: 9999px; }
+    ::-webkit-scrollbar-track { background: rgba(120, 113, 108, 0.08); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb { background: rgba(120, 113, 108, 0.35); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(120, 113, 108, 0.55); }
+    .scroll-x-bar {
+      overflow-x: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(120, 113, 108, 0.45) rgba(120, 113, 108, 0.08);
+    }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     @keyframes fadeIn {
@@ -100,7 +107,7 @@
         description: 'เหมาะสำหรับทดลองระบบส่งงานจริง หน้าลูกค้า และ QR Code บนหน้างาน',
         featured: false,
         features: [
-          'สร้างอัลบั้มได้สูงสุด 3 อัลบั้ม',
+          'สร้างอัลบั้มงานจริงได้สูงสุด 3 อัลบั้ม (อัลบั้มตัวอย่างไม่นับโควตา)',
           'ซิงก์ภาพจาก Google Drive & ผูกโฟลเดอร์แยกหมวดหมู่',
           'หน้าลูกค้าพร้อม QR Code รายรูป / รายอัลบั้ม',
           'โหมดสไลด์พรีวิว & คัดลอกรายชื่อรูปที่กดถูกใจ'
@@ -254,6 +261,35 @@
       champagne: { name: 'Warm Champagne (ครีมอบอุ่น)', bgColor: '#f6f1eb', surfaceColor: '#fffdf9', textColor: '#292524', accentColor: '#9a6b4c' },
       midnight: { name: 'Midnight Luxury (ดาร์กแกลเลอรี)', bgColor: '#121110', surfaceColor: '#1c1a18', textColor: '#f5f5f4', accentColor: '#c8a97e' }
     };
+
+    function isSampleOrDemoAlbum(alb) {
+      if (!alb) return false;
+      if (alb.id === DEMO_ALBUM_ID) return true;
+      const title = String(alb.title || '').trim();
+      return title.startsWith('[DEMO]') || title.startsWith('ตัวอย่างอัลบั้ม');
+    }
+
+    function getStudioRealAlbums(studioId) {
+      return (state.albums || []).filter(
+        a => a.studioId === studioId && !isSampleOrDemoAlbum(a)
+      );
+    }
+
+    function hasSeededStarterAlbum(userId) {
+      if (!userId) return false;
+      try {
+        return localStorage.getItem(`starter_seeded_${userId}`) === '1';
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function markSeededStarterAlbum(userId) {
+      if (!userId) return;
+      try {
+        localStorage.setItem(`starter_seeded_${userId}`, '1');
+      } catch (e) {}
+    }
 
     function loadLocalState() {
       try {
@@ -552,6 +588,7 @@
         .order('updated_at', { ascending: false });
 
       if (albRows && albRows.length > 0) {
+        markSeededStarterAlbum(mappedStudio.id);
         const mappedAlbs = albRows.map(mapAlbumFromDb);
         state.albums = [...mappedAlbs, ...state.albums.filter(a => a.studioId !== mappedStudio.id)];
         if (!mappedAlbs.some(a => a.id === state.activeAlbumId)) {
@@ -1372,11 +1409,20 @@
     }
 
     async function createStarterAlbumForStudio(studio) {
+      if (!studio || !studio.id) return null;
+      if (hasSeededStarterAlbum(studio.id)) return null;
+
+      const existingForStudio = (state.albums || []).filter(a => a.studioId === studio.id);
+      if (existingForStudio.length > 0) {
+        markSeededStarterAlbum(studio.id);
+        return existingForStudio[0];
+      }
+
       const alb = {
-        id: 'alb-' + Date.now(),
+        id: 'alb-' + studio.id + '-starter',
         studioId: studio.id,
         title: `ตัวอย่างอัลบั้ม — ${studio.name}`,
-        dateLocation: 'วันนี้ • สถานที่ถ่ายทำ',
+        dateLocation: 'ตัวอย่างหน้างาน • ไม่นับรวมโควตาอัลบั้มจริง',
         welcomeText: 'ยินดีต้อนรับสู่แกลเลอรีออนไลน์ สามารถกดหัวใจเลือกรูปที่ชอบหรือสแกน QR เพื่อดาวน์โหลดได้ทันที',
         coverUrl: 'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1800&q=85',
         coverOverlay: 40,
@@ -1400,7 +1446,7 @@
         },
         photos: [
           {
-            id: 'p-' + (Date.now() + 1),
+            id: 'p-starter-1',
             url: 'https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=1200&q=85',
             caption: 'ภาพตัวอย่างที่ 1',
             category: 'ไฮไลต์',
@@ -1409,26 +1455,34 @@
           }
         ]
       };
+
+      markSeededStarterAlbum(studio.id);
       state.albums.unshift(alb);
-      state.activeAlbumId = alb.id;
+      if (!state.activeAlbumId) state.activeAlbumId = alb.id;
+
       if (sb && !studio.id.startsWith('studio-')) {
         await sb.from('albums').upsert(mapAlbumToDb(alb));
       }
+      return alb;
     }
 
     async function createNewAlbum() {
       const studio = getCurrentStudio();
       if (!studio) return;
-      const myAlbums = state.albums.filter(a => a.studioId === studio.id);
-      if (studio.plan === 'free' && myAlbums.length >= studio.freeQuota) {
+
+      const realAlbums = getStudioRealAlbums(studio.id);
+      const maxFree = studio.freeQuota || 3;
+
+      if (studio.plan === 'free' && realAlbums.length >= maxFree) {
         ui.upgradeModalOpen = true;
         render();
         return;
       }
+
       const newAlb = {
         id: 'alb-' + Date.now(),
         studioId: studio.id,
-        title: `อัลบั้มงานใหม่ #${myAlbums.length + 1}`,
+        title: `อัลบั้มงานใหม่ #${realAlbums.length + 1}`,
         dateLocation: 'ระบุวันที่และสถานที่จัดงาน',
         welcomeText: 'ขอบคุณที่ไว้วางใจให้เราดูแลภาพถ่ายในวันสำคัญของคุณ',
         coverUrl: 'https://images.unsplash.com/photo-1520854221256-17451cc331bf?auto=format&fit=crop&w=1800&q=85',
@@ -1453,6 +1507,7 @@
         },
         photos: []
       };
+
       state.albums.unshift(newAlb);
       state.activeAlbumId = newAlb.id;
       state.activeView = 'editor';
@@ -1464,16 +1519,13 @@
 
     async function deleteAlbum(albumId) {
       if (albumId === DEMO_ALBUM_ID) {
-        showToast('ไม่สามารถลบอัลบั้มตัวอย่างเดโม่ได้ครับ', 'error');
+        showToast('ไม่สามารถลบอัลบั้มตัวอย่างเดโม่หลักได้ครับ', 'error');
         return;
       }
       const studio = getCurrentStudio();
       const myAlbums = state.albums.filter(a => a.studioId === studio?.id);
-      if (myAlbums.length <= 1) {
-        showToast('ต้องมีอย่างน้อย 1 อัลบั้มในระบบครับ', 'error');
-        return;
-      }
       if (!confirm('ยืนยันการลบอัลบั้มนี้?')) return;
+
       state.albums = state.albums.filter(a => a.id !== albumId);
       if (state.activeAlbumId === albumId) {
         state.activeAlbumId = myAlbums.find(a => a.id !== albumId)?.id || DEMO_ALBUM_ID;
@@ -1889,38 +1941,38 @@
                 <span class="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-semibold shrink-0 shadow-sm" style="background-color: var(--accent-color);">
                   ${escapeHtml((state.activeView === 'gallery' || state.activeView === 'demo' ? albumStudio.name : (currentStudio?.name || albumStudio.name)).charAt(0).toUpperCase())}
                 </span>
-                <div class="truncate">
+                <div class="min-w-0 truncate">
                   <div class="font-serif-display text-lg sm:text-xl font-semibold tracking-wide truncate">
                     ${escapeHtml(state.activeView === 'gallery' || state.activeView === 'demo' ? albumStudio.name : (currentStudio?.name || albumStudio.name))}
                   </div>
                 </div>
               </button>
-              ${sb ? `<span class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 text-[10px] font-medium">● Cloud Sync</span>` : ''}
+              ${sb ? `<span class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 text-[10px] font-medium shrink-0">● Cloud Sync</span>` : ''}
             </div>
 
             <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-              <button onclick="goToLanding()" class="px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium transition ${state.activeView === 'landing' ? 'text-white shadow-sm' : 'opacity-75 hover:opacity-100'}" style="${state.activeView === 'landing' ? 'background-color: var(--accent-color);' : ''}">
+              <button onclick="goToLanding()" class="px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap transition ${state.activeView === 'landing' ? 'text-white shadow-sm' : 'opacity-75 hover:opacity-100'}" style="${state.activeView === 'landing' ? 'background-color: var(--accent-color);' : ''}">
                 หน้าแรก
               </button>
-              <button onclick="openDemoGallery()" class="px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium transition ${state.activeView === 'demo' ? 'text-white shadow-sm' : 'opacity-75 hover:opacity-100'}" style="${state.activeView === 'demo' ? 'background-color: var(--accent-color);' : ''}">
+              <button onclick="openDemoGallery()" class="px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap transition ${state.activeView === 'demo' ? 'text-white shadow-sm' : 'opacity-75 hover:opacity-100'}" style="${state.activeView === 'demo' ? 'background-color: var(--accent-color);' : ''}">
                 เดโม่
               </button>
 
               ${currentStudio ? `
-                <button onclick="state.activeView='gallery'; render();" class="hidden sm:inline-flex px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium transition ${state.activeView === 'gallery' ? 'text-white shadow-sm' : 'opacity-75 hover:opacity-100'}" style="${state.activeView === 'gallery' ? 'background-color: var(--accent-color);' : ''}">
+                <button onclick="state.activeView='gallery'; render();" class="hidden sm:inline-flex px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap transition ${state.activeView === 'gallery' ? 'text-white shadow-sm' : 'opacity-75 hover:opacity-100'}" style="${state.activeView === 'gallery' ? 'background-color: var(--accent-color);' : ''}">
                   หน้าลูกค้า
                 </button>
-                <button onclick="state.activeView='editor'; render();" class="hidden md:inline-flex px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium transition ${state.activeView === 'editor' ? 'text-white shadow-sm' : 'opacity-75 hover:opacity-100'}" style="${state.activeView === 'editor' ? 'background-color: var(--accent-color);' : ''}">
+                <button onclick="state.activeView='editor'; render();" class="hidden md:inline-flex px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap transition ${state.activeView === 'editor' ? 'text-white shadow-sm' : 'opacity-75 hover:opacity-100'}" style="${state.activeView === 'editor' ? 'background-color: var(--accent-color);' : ''}">
                   แก้ไขอัลบั้มนี้
                 </button>
-                <button onclick="state.activeView='dashboard'; render();" class="px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium border transition ${state.activeView === 'dashboard' ? 'bg-stone-900 text-white border-stone-900' : 'border-stone-300/70 hover:bg-stone-500/10'}">
+                <button onclick="state.activeView='dashboard'; render();" class="px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap border transition ${state.activeView === 'dashboard' ? 'bg-stone-900 text-white border-stone-900' : 'border-stone-300/70 hover:bg-stone-500/10'}">
                   สตูดิโอของฉัน
                 </button>
               ` : `
-                <button onclick="scrollToSection('pricing-section')" class="hidden sm:inline-flex px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium opacity-75 hover:opacity-100 transition">
+                <button onclick="scrollToSection('pricing-section')" class="hidden sm:inline-flex px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap opacity-75 hover:opacity-100 transition">
                   ราคาสมัคร
                 </button>
-                <button onclick="ui.authModalOpen=true; ui.authTab='login'; render();" class="px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium text-white shadow-sm hover:opacity-90 transition" style="background-color: var(--accent-color);">
+                <button onclick="ui.authModalOpen=true; ui.authTab='login'; render();" class="px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap text-white shadow-sm hover:opacity-90 transition" style="background-color: var(--accent-color);">
                   เข้าสู่ระบบ / สมัคร
                 </button>
               `}
@@ -1939,16 +1991,16 @@
         <!-- 1. HERO LANDING -->
         <section class="relative overflow-hidden border-b" style="border-color: var(--border-color);">
           <div class="max-w-7xl mx-auto px-4 sm:px-8 py-14 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-            <div class="lg:col-span-7 space-y-5">
-              <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-medium border" style="background-color: var(--surface-color); border-color: var(--border-color);">
-                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                <span>${escapeHtml(cfg.heroBadge)}</span>
+            <div class="lg:col-span-7 min-w-0 space-y-5">
+              <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-medium border max-w-full" style="background-color: var(--surface-color); border-color: var(--border-color);">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+                <span class="truncate">${escapeHtml(cfg.heroBadge)}</span>
               </div>
-              <h1 class="font-serif-display text-4xl sm:text-6xl font-semibold leading-[1.08]">
+              <h1 class="font-serif-display text-4xl sm:text-6xl font-semibold leading-[1.08] break-words">
                 ${escapeHtml(cfg.heroTitleLine1)} <br class="hidden sm:inline" />
                 <span style="color: var(--accent-color);">${escapeHtml(cfg.heroTitleHighlight)}</span>
               </h1>
-              <p class="text-sm sm:text-base opacity-80 leading-relaxed max-w-2xl">
+              <p class="text-sm sm:text-base opacity-80 leading-relaxed max-w-2xl break-words">
                 ${escapeHtml(cfg.heroSubtitle)}
               </p>
               <div class="flex flex-wrap items-center gap-3 pt-2">
@@ -1964,7 +2016,7 @@
               </div>
             </div>
 
-            <div class="lg:col-span-5">
+            <div class="lg:col-span-5 min-w-0">
               <div onclick="openDemoGallery()" class="group cursor-pointer rounded-3xl overflow-hidden border shadow-xl transition hover:-translate-y-1" style="background-color: var(--surface-color); border-color: var(--border-color);">
                 <div class="relative aspect-[4/3] overflow-hidden">
                   <img src="${escapeHtml(demoAlbum.coverUrl)}" alt="${escapeHtml(demoAlbum.title)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
@@ -1972,14 +2024,14 @@
                   <div class="absolute top-3 left-3 px-3 py-1 rounded-full bg-white/90 text-stone-900 text-xs font-semibold">
                     LIVE DEMO ALBUM
                   </div>
-                  <div class="absolute bottom-4 left-4 right-4 text-white">
-                    <p class="text-xs opacity-80">${escapeHtml(demoAlbum.dateLocation)}</p>
-                    <h2 class="font-serif-display text-2xl font-semibold leading-snug mt-0.5">${escapeHtml(demoAlbum.title)}</h2>
+                  <div class="absolute bottom-4 left-4 right-4 text-white min-w-0">
+                    <p class="text-xs opacity-80 truncate">${escapeHtml(demoAlbum.dateLocation)}</p>
+                    <h2 class="font-serif-display text-2xl font-semibold leading-snug mt-0.5 truncate">${escapeHtml(demoAlbum.title)}</h2>
                   </div>
                 </div>
-                <div class="p-4 flex items-center justify-between text-xs">
-                  <span class="opacity-75">${demoAlbum.categories.length} หมวดหมู่ • ${demoAlbum.photos.length} รูปตัวอย่าง</span>
-                  <span class="font-semibold" style="color: var(--accent-color);">คลิกเปิดหน้าเดโม่ →</span>
+                <div class="p-4 flex items-center justify-between gap-2 text-xs">
+                  <span class="opacity-75 truncate">${demoAlbum.categories.length} หมวดหมู่ • ${demoAlbum.photos.length} รูปตัวอย่าง</span>
+                  <span class="font-semibold shrink-0" style="color: var(--accent-color);">คลิกเปิดหน้าเดโม่ →</span>
                 </div>
               </div>
             </div>
@@ -2017,10 +2069,10 @@
                 desc: 'เลือกโทนสี ปรับจำนวนคอลัมน์บนคอมพิวเตอร์และมือถือ ตั้งรหัส PIN ล็อกอัลบั้มส่วนตัวได้'
               }
             ].map(item => `
-              <div class="p-6 rounded-2xl border shadow-sm" style="background-color: var(--surface-color); border-color: var(--border-color);">
+              <div class="p-6 rounded-2xl border shadow-sm min-w-0" style="background-color: var(--surface-color); border-color: var(--border-color);">
                 <div class="text-2xl mb-3">${item.icon}</div>
-                <h3 class="font-semibold text-base mb-1.5">${item.title}</h3>
-                <p class="text-xs sm:text-sm opacity-75 leading-relaxed">${item.desc}</p>
+                <h3 class="font-semibold text-base mb-1.5 break-words">${item.title}</h3>
+                <p class="text-xs sm:text-sm opacity-75 leading-relaxed break-words">${item.desc}</p>
               </div>
             `).join('')}
           </div>
@@ -2032,13 +2084,13 @@
             <div class="md:col-span-4 flex justify-center">
               <div class="w-40 h-40 sm:w-48 sm:h-48 rounded-3xl flex flex-col items-center justify-center text-white shadow-lg p-6 text-center" style="background-color: var(--accent-color);">
                 <span class="font-serif-display text-4xl font-semibold">${escapeHtml(studio.name.charAt(0).toUpperCase())}</span>
-                <span class="text-xs tracking-widest uppercase opacity-90 mt-2">${escapeHtml(studio.name)}</span>
+                <span class="text-xs tracking-widest uppercase opacity-90 mt-2 break-words">${escapeHtml(studio.name)}</span>
               </div>
             </div>
-            <div class="md:col-span-8 space-y-3">
+            <div class="md:col-span-8 min-w-0 space-y-3">
               <p class="text-xs uppercase tracking-[0.2em] opacity-60">ABOUT THE CREATOR & STUDIO</p>
-              <h2 class="font-serif-display text-3xl sm:text-4xl font-semibold">${escapeHtml(cfg.aboutHeading)}</h2>
-              <p class="text-sm leading-relaxed opacity-85">${escapeHtml(studio.bio || '')}</p>
+              <h2 class="font-serif-display text-3xl sm:text-4xl font-semibold break-words">${escapeHtml(cfg.aboutHeading)}</h2>
+              ${studio.bio ? `<p class="text-sm leading-relaxed opacity-85 break-words">${escapeHtml(studio.bio)}</p>` : ''}
               <div class="pt-2 flex flex-wrap gap-4 text-xs sm:text-sm opacity-80">
                 ${studio.contactLine ? `<span>LINE: <strong>${escapeHtml(studio.contactLine)}</strong></span>` : ''}
                 ${studio.contactIg ? `<span>IG: <strong>${escapeHtml(studio.contactIg)}</strong></span>` : ''}
@@ -2058,7 +2110,7 @@
 
           <div class="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
             ${PRICING_PLANS.map(plan => `
-              <div class="rounded-3xl p-6 sm:p-7 border flex flex-col justify-between shadow-sm ${plan.featured ? 'ring-2 shadow-xl' : ''}" style="background-color: var(--surface-color); border-color: ${plan.featured ? 'var(--accent-color)' : 'var(--border-color)'}; ${plan.featured ? '--tw-ring-color: var(--accent-color);' : ''}">
+              <div class="rounded-3xl p-6 sm:p-7 border flex flex-col justify-between shadow-sm min-w-0 ${plan.featured ? 'ring-2 shadow-xl' : ''}" style="background-color: var(--surface-color); border-color: ${plan.featured ? 'var(--accent-color)' : 'var(--border-color)'}; ${plan.featured ? '--tw-ring-color: var(--accent-color);' : ''}">
                 <div>
                   <div class="flex items-center justify-between gap-2 mb-3">
                     <span class="text-xs font-semibold px-3 py-1 rounded-full ${plan.featured ? 'text-white' : 'bg-stone-500/10'}" style="${plan.featured ? 'background-color: var(--accent-color);' : ''}">
@@ -2066,7 +2118,7 @@
                     </span>
                   </div>
                   <h3 class="font-serif-display text-2xl font-semibold">${escapeHtml(plan.name)}</h3>
-                  <div class="mt-3 mb-2 flex items-baseline gap-1.5">
+                  <div class="mt-3 mb-2 flex flex-wrap items-baseline gap-1.5">
                     <span class="text-3xl sm:text-4xl font-semibold">${escapeHtml(plan.priceText)}</span>
                     <span class="text-xs opacity-65">${escapeHtml(plan.periodText)}</span>
                   </div>
@@ -2075,7 +2127,7 @@
                   <ul class="space-y-2.5 text-xs sm:text-sm mb-7">
                     ${plan.features.map(f => `
                       <li class="flex items-start gap-2">
-                        <span class="font-bold mt-0.5" style="color: var(--accent-color);">✓</span>
+                        <span class="font-bold mt-0.5 shrink-0" style="color: var(--accent-color);">✓</span>
                         <span class="opacity-85">${escapeHtml(f)}</span>
                       </li>
                     `).join('')}
@@ -2116,7 +2168,7 @@
               <div class="w-12 h-12 rounded-full mx-auto mb-4 flex items-center justify-center text-white" style="background-color: var(--accent-color);">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
               </div>
-              <h2 class="font-serif-display text-2xl font-semibold mb-1">${escapeHtml(album.title)}</h2>
+              <h2 class="font-serif-display text-2xl font-semibold mb-1 break-words">${escapeHtml(album.title)}</h2>
               <p class="text-xs opacity-65 mb-6">อัลบั้มนี้ตั้งรหัสผ่านไว้ กรุณากรอกรหัส PIN เพื่อเข้าชม</p>
               <form id="pin-unlock-form" class="space-y-3">
                 <input name="pin" type="password" inputmode="numeric" placeholder="กรอกรหัสผ่าน" class="w-full text-center tracking-widest text-lg px-4 py-3 rounded-xl border focus:outline-none" style="background-color: var(--bg-color); border-color: var(--border-color);" autofocus />
@@ -2138,10 +2190,10 @@
 
       return `
         ${isDemo ? `
-          <div class="bg-amber-900 text-amber-50 px-4 py-2.5 text-xs sm:text-sm flex flex-wrap items-center justify-between gap-2">
+          <div class="bg-amber-900 text-amber-50 px-4 py-2.5 text-xs sm:text-sm">
             <div class="max-w-7xl mx-auto w-full flex flex-wrap items-center justify-between gap-2 px-2">
-              <span><strong>โหมดเดโม่ (Demo):</strong> ทดลองกรองหมวดหมู่ กดหัวใจ เปิดสไลด์โชว์ หรือสแกน QR ได้จริง</span>
-              <button onclick="goToLanding()" class="px-3 py-1 rounded-full bg-white text-stone-900 text-xs font-semibold hover:bg-stone-100 transition">
+              <span class="min-w-0"><strong>โหมดเดโม่ (Demo):</strong> ทดลองกรองหมวดหมู่ กดหัวใจ เปิดสไลด์โชว์ หรือสแกน QR ได้จริง</span>
+              <button onclick="goToLanding()" class="px-3 py-1 rounded-full bg-white text-stone-900 text-xs font-semibold whitespace-nowrap shrink-0 hover:bg-stone-100 transition">
                 ← กลับหน้าแรก & แพ็กเกจ
               </button>
             </div>
@@ -2153,23 +2205,23 @@
           <img src="${escapeHtml(album.coverUrl)}" alt="${escapeHtml(album.title)}" class="absolute inset-0 w-full h-full object-cover object-center" />
           <div class="absolute inset-0" style="background: linear-gradient(to top, rgba(0,0,0,${(album.coverOverlay || 40) / 100 + 0.25}) 0%, rgba(0,0,0,${(album.coverOverlay || 40) / 100}) 55%, rgba(0,0,0,0.18) 100%);"></div>
           
-          <div class="relative z-10 max-w-7xl mx-auto w-full px-5 sm:px-8 pb-10 sm:pb-14 text-white">
-            <p class="text-xs sm:text-sm uppercase tracking-[0.22em] opacity-85 mb-2">${escapeHtml(studio.name)}</p>
-            <h1 class="font-serif-display text-3xl sm:text-5xl md:text-6xl font-semibold leading-tight max-w-3xl mb-3">
+          <div class="relative z-10 max-w-7xl mx-auto w-full px-5 sm:px-8 pb-10 sm:pb-14 text-white min-w-0">
+            <p class="text-xs sm:text-sm uppercase tracking-[0.22em] opacity-85 mb-2 truncate">${escapeHtml(studio.name)}</p>
+            <h1 class="font-serif-display text-3xl sm:text-5xl md:text-6xl font-semibold leading-tight max-w-3xl mb-3 break-words">
               ${escapeHtml(album.title)}
             </h1>
-            <p class="text-xs sm:text-base opacity-90 font-light mb-5">${escapeHtml(album.dateLocation)}</p>
+            <p class="text-xs sm:text-base opacity-90 font-light mb-5 break-words">${escapeHtml(album.dateLocation)}</p>
             <div class="flex flex-wrap items-center gap-3">
               <a href="#gallery-section" class="px-5 py-2.5 rounded-full bg-white text-stone-900 text-xs sm:text-sm font-medium shadow-lg hover:bg-stone-100 transition">
                 เปิดชมภาพถ่าย (${album.photos.length})
               </a>
               <button onclick="startSlideshow()" class="px-4 py-2.5 rounded-full bg-white/15 backdrop-blur-md border border-white/30 text-white text-xs sm:text-sm font-medium hover:bg-white/25 transition flex items-center gap-2">
-                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                สไลด์พรีวิวเปิดโชว์
+                <svg class="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                <span>สไลด์พรีวิวเปิดโชว์</span>
               </button>
               <button onclick="ui.albumQrModalOpen=true; render();" class="px-4 py-2.5 rounded-full bg-white/15 backdrop-blur-md border border-white/30 text-white text-xs sm:text-sm font-medium hover:bg-white/25 transition flex items-center gap-2">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 3h7v7H3V3zm11 0h7v7h-7V3zM3 14h7v7H3v-7zm11 3h3v4h-3v-4zm4-3h3v7h-3v-7z"/></svg>
-                QR อัลบั้ม
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 3h7v7H3V3zm11 0h7v7h-7V3zM3 14h7v7H3v-7zm11 3h3v4h-3v-4zm4-3h3v7h-3v-7z"/></svg>
+                <span>QR อัลบั้ม</span>
               </button>
             </div>
           </div>
@@ -2178,7 +2230,7 @@
         <!-- GALLERY SECTION -->
         <main id="gallery-section" class="max-w-7xl mx-auto px-4 sm:px-8 py-8 sm:py-12">
           ${album.welcomeText ? `
-            <p class="max-w-2xl mx-auto text-center text-xs sm:text-sm opacity-75 leading-relaxed mb-8">
+            <p class="max-w-2xl mx-auto text-center text-xs sm:text-sm opacity-75 leading-relaxed mb-8 break-words">
               ${escapeHtml(album.welcomeText)}
             </p>
           ` : ''}
@@ -2186,7 +2238,7 @@
           <!-- TWO-TIER TOOLBAR -->
           <div class="space-y-4 pb-6 mb-6 border-b" style="border-color: var(--border-color);">
             ${album.showCategories ? `
-              <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+              <div class="scroll-x-bar flex items-center gap-2 pb-2">
                 <button onclick="setCategory('ALL')" class="px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition ${ui.selectedCategory === 'ALL' ? 'text-white shadow-sm' : 'opacity-75 hover:opacity-100 border'}" style="${ui.selectedCategory === 'ALL' ? 'background-color: var(--accent-color);' : 'background-color: var(--surface-color); border-color: var(--border-color);'}">
                   ทั้งหมด (${album.photos.length})
                 </button>
@@ -2243,12 +2295,12 @@
                 </button>
 
                 <button onclick="toggleSelectMode()" class="px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border flex items-center gap-1.5 transition ${ui.selectMode ? 'bg-stone-900 text-white border-stone-900 shadow-sm' : 'hover:opacity-90'}" style="${!ui.selectMode ? 'background-color: var(--surface-color); border-color: var(--border-color);' : ''}">
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+                  <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
                   <span>${ui.selectMode ? 'ปิดโหมดเลือกโหลด' : 'เลือกรูปดาวน์โหลด'}</span>
                 </button>
 
                 <button onclick="startSlideshow()" class="px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border flex items-center gap-1.5 transition hover:opacity-90" style="background-color: var(--surface-color); border-color: var(--border-color);">
-                  <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                  <svg class="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                   <span>สไลด์พรีวิว</span>
                 </button>
               </div>
@@ -2257,8 +2309,8 @@
 
           ${ui.selectMode ? `
             <div class="mb-6 p-4 rounded-2xl border shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm animate-fade-in" style="background-color: var(--surface-color); border-color: var(--accent-color);">
-              <div>
-                <div class="font-semibold flex items-center gap-2">
+              <div class="min-w-0">
+                <div class="font-semibold flex flex-wrap items-center gap-2">
                   <span>ติ๊กเลือกรูปเพื่อดาวน์โหลดไฟล์ JPG</span>
                   <span class="px-2.5 py-0.5 rounded-full text-xs text-white" style="background-color: var(--accent-color);">
                     เลือกแล้ว ${ui.selectedPhotoIds.length} / ${MAX_BATCH_DOWNLOAD} ใบ
@@ -2266,7 +2318,7 @@
                 </div>
                 <p class="text-[11px] opacity-70 mt-0.5">แนะนำเลือกดาวน์โหลดครั้งละไม่เกิน ${MAX_BATCH_DOWNLOAD} ใบ เพื่อความรวดเร็วและป้องกันเบราว์เซอร์บล็อกไฟล์</p>
               </div>
-              <div class="flex flex-wrap items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2 shrink-0">
                 <button onclick="selectFirstFifteenPhotos()" class="px-3 py-1.5 rounded-full border text-xs font-medium hover:bg-stone-500/10 transition" style="border-color: var(--border-color);">
                   เลือกอัตโนมัติ ${Math.min(photos.length, MAX_BATCH_DOWNLOAD)} ใบแรก
                 </button>
@@ -2341,7 +2393,7 @@
                       <div class="absolute bottom-2.5 left-3 right-3 flex items-end justify-between text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none">
                         <div class="min-w-0 pr-2">
                           ${photo.caption ? `<p class="text-xs font-medium truncate">${escapeHtml(photo.caption)}</p>` : ''}
-                          <p class="text-[10px] opacity-80">
+                          <p class="text-[10px] opacity-80 truncate">
                             ${album.showCategories && photo.category ? `${escapeHtml(photo.category)} • ` : ''}${formatTimeThai(photo.timestamp)}
                           </p>
                         </div>
@@ -2396,7 +2448,7 @@
           <div class="flex items-center justify-between px-4 sm:px-6 py-3.5 bg-gradient-to-b from-black/80 to-transparent z-20 gap-3">
             <div class="min-w-0">
               <div class="text-sm sm:text-base font-medium truncate">${escapeHtml(photo.caption || album.title)}</div>
-              <div class="text-xs text-stone-400">
+              <div class="text-xs text-stone-400 truncate">
                 ${idx >= 0 ? `${idx + 1} / ${photos.length}` : ''}
                 ${album.showCategories && photo.category ? ` • ${escapeHtml(photo.category)}` : ''}
                 ${photo.timestamp ? ` • ${formatTimeThai(photo.timestamp)}` : ''}
@@ -2404,15 +2456,15 @@
             </div>
 
             <div class="flex items-center gap-2 shrink-0">
-              <button onclick="startSlideshow('${escapeHtml(photo.id)}')" title="เปิดโหมดสไลด์พรีวิว" class="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/10 hover:bg-white/20 text-xs font-medium transition">
-                <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+              <button onclick="startSlideshow('${escapeHtml(photo.id)}')" title="เปิดโหมดสไลด์พรีวิว" class="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/10 hover:bg-white/20 text-xs font-medium whitespace-nowrap transition">
+                <svg class="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                 <span>สไลด์โชว์</span>
               </button>
               <button onclick="toggleLike('${escapeHtml(photo.id)}')" class="w-10 h-10 rounded-full flex items-center justify-center transition ${photo.liked ? 'bg-rose-500 text-white' : 'bg-white/10 hover:bg-white/20 text-white'}">
                 <span class="text-base">${photo.liked ? '♥' : '♡'}</span>
               </button>
-              <button onclick="downloadPhoto('${escapeHtml(photo.url)}', '${escapeHtml(photo.id)}.jpg')" class="px-3.5 py-2 rounded-full bg-white text-stone-900 text-xs font-medium flex items-center gap-1.5 hover:bg-stone-200 transition">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+              <button onclick="downloadPhoto('${escapeHtml(photo.url)}', '${escapeHtml(photo.id)}.jpg')" class="px-3.5 py-2 rounded-full bg-white text-stone-900 text-xs font-medium whitespace-nowrap flex items-center gap-1.5 hover:bg-stone-200 transition">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
                 <span class="hidden sm:inline">${escapeHtml(album.downloadBtnText || 'ดาวน์โหลด')}</span>
               </button>
               <button onclick="closeLightbox()" class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-lg transition">✕</button>
@@ -2481,19 +2533,19 @@
           class="fixed inset-0 z-50 bg-stone-950 text-white flex flex-col justify-between select-none"
         >
           <div class="flex flex-wrap items-center justify-between px-5 py-3.5 bg-gradient-to-b from-black/85 to-transparent z-20 gap-3">
-            <div>
-              <div class="text-[11px] uppercase tracking-widest text-stone-400">${escapeHtml(studio.name)} • Slideshow Showcase</div>
-              <div class="font-serif-display text-lg sm:text-xl font-semibold">${escapeHtml(album.title)}</div>
+            <div class="min-w-0">
+              <div class="text-[11px] uppercase tracking-widest text-stone-400 truncate">${escapeHtml(studio.name)} • Slideshow Showcase</div>
+              <div class="font-serif-display text-lg sm:text-xl font-semibold truncate">${escapeHtml(album.title)}</div>
             </div>
 
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 shrink-0">
               <div class="hidden sm:inline-flex items-center rounded-full bg-white/10 p-0.5 text-xs">
                 ${[3, 5, 8].map(sec => `
                   <button onclick="setSlideshowSpeed(${sec})" class="px-2.5 py-1 rounded-full transition ${ui.slideshowIntervalSec === sec ? 'bg-white text-stone-900 font-medium' : 'text-stone-300'}">${sec}วิ</button>
                 `).join('')}
               </div>
 
-              <button id="slideshow-play-btn" onclick="toggleSlideshowPlay()" class="px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-xs font-medium flex items-center gap-1.5 transition">
+              <button id="slideshow-play-btn" onclick="toggleSlideshowPlay()" class="px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-xs font-medium whitespace-nowrap flex items-center gap-1.5 transition">
                 <span>${ui.slideshowPlaying ? '⏸ หยุดชั่วคราว' : '▶ เล่นต่อ'}</span>
               </button>
 
@@ -2560,46 +2612,47 @@
       const studio = getCurrentStudio();
       if (!studio) return '';
       const myAlbums = state.albums.filter(a => a.studioId === studio.id);
-      const usedCount = myAlbums.length;
+      const realAlbums = getStudioRealAlbums(studio.id);
+      const usedCount = realAlbums.length;
       const maxFree = studio.freeQuota || 3;
       const quotaPct = Math.min(100, Math.round((usedCount / maxFree) * 100));
 
       return `
         <div class="max-w-6xl mx-auto px-4 sm:px-8 py-8">
           <div class="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-stone-200/80 mb-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div>
-              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-stone-100 text-stone-700 text-xs font-medium mb-2">
-                <span>${sb ? 'Supabase Cloud Sync' : 'Local Preview Mode'}</span>
+            <div class="min-w-0">
+              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-stone-100 text-stone-700 text-xs font-medium mb-2 max-w-full">
+                <span class="truncate">${sb ? 'Supabase Cloud Sync' : 'Local Preview Mode'}</span>
                 <span>•</span>
-                <span>${escapeHtml(studio.email)}</span>
+                <span class="truncate">${escapeHtml(studio.email)}</span>
               </div>
-              <h1 class="font-serif-display text-3xl font-semibold text-stone-900">${escapeHtml(studio.name)}</h1>
-              <p class="text-sm text-stone-500 mt-1">${escapeHtml(studio.tagline || 'จัดการอัลบั้มส่งงานลูกค้าและปรับแต่งแบรนด์ของคุณ')}</p>
+              <h1 class="font-serif-display text-3xl font-semibold text-stone-900 break-words">${escapeHtml(studio.name)}</h1>
+              <p class="text-sm text-stone-500 mt-1 break-words">${escapeHtml(studio.tagline || 'จัดการอัลบั้มส่งงานลูกค้าและปรับแต่งแบรนด์ของคุณ')}</p>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2.5">
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
               ${isMainAdmin() ? `
-                <button onclick="ui.siteEditorOpen=true; render();" class="px-4 py-2.5 rounded-xl bg-amber-700 text-white text-xs sm:text-sm font-medium shadow-sm hover:bg-amber-800 transition">
+                <button onclick="ui.siteEditorOpen=true; render();" class="px-4 py-2.5 rounded-xl bg-amber-700 text-white text-xs sm:text-sm font-medium whitespace-nowrap shadow-sm hover:bg-amber-800 transition">
                   ⚙ แก้ไขหน้าเว็บหลัก
                 </button>
               ` : ''}
-              <button onclick="ui.brandModalOpen=true; render();" class="px-4 py-2.5 rounded-xl border border-stone-300 text-xs sm:text-sm font-medium hover:bg-stone-50 transition">
+              <button onclick="ui.brandModalOpen=true; render();" class="px-4 py-2.5 rounded-xl border border-stone-300 text-xs sm:text-sm font-medium whitespace-nowrap hover:bg-stone-50 transition">
                 ตั้งค่าแบรนด์ & แนะนำตัว
               </button>
-              <button onclick="createNewAlbum()" class="px-5 py-2.5 rounded-xl text-white text-xs sm:text-sm font-medium shadow-sm hover:opacity-90 transition" style="background-color: var(--accent-color);">
+              <button onclick="createNewAlbum()" class="px-5 py-2.5 rounded-xl text-white text-xs sm:text-sm font-medium whitespace-nowrap shadow-sm hover:opacity-90 transition" style="background-color: var(--accent-color);">
                 + สร้างอัลบั้มใหม่
               </button>
-              <button onclick="logoutStudio()" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm text-stone-500 hover:text-stone-900 hover:bg-stone-100 transition">
+              <button onclick="logoutStudio()" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm whitespace-nowrap text-stone-500 hover:text-stone-900 hover:bg-stone-100 transition">
                 ออกจากระบบ
               </button>
             </div>
           </div>
 
           <div class="bg-white rounded-2xl p-5 border border-stone-200/80 mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div class="flex-1">
-              <div class="flex items-center justify-between text-xs sm:text-sm font-medium mb-2">
-                <span>สิทธิ์ใช้งานแพ็กเกจ: <strong>${studio.plan === 'pro' ? 'Studio Pro (ไม่จำกัดอัลบั้ม)' : `Starter Free (${usedCount} / ${maxFree} อัลบั้ม)`}</strong></span>
-                ${studio.plan !== 'pro' ? `<span class="text-stone-500">เหลืออีก ${Math.max(0, maxFree - usedCount)} อัลบั้ม</span>` : ''}
+            <div class="flex-1 min-w-0">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-medium mb-2">
+                <span>สิทธิ์ใช้งานแพ็กเกจ: <strong>${studio.plan === 'pro' ? 'Studio Pro (ไม่จำกัดอัลบั้ม)' : `Starter Free (${usedCount} / ${maxFree} อัลบั้มงานจริง)`}</strong></span>
+                ${studio.plan !== 'pro' ? `<span class="text-stone-500">เหลืออีก ${Math.max(0, maxFree - usedCount)} อัลบั้ม (อัลบั้มตัวอย่างไม่นับโควตา)</span>` : ''}
               </div>
               ${studio.plan !== 'pro' ? `
                 <div class="w-full h-2 rounded-full bg-stone-100 overflow-hidden">
@@ -2608,7 +2661,7 @@
               ` : ''}
             </div>
             ${studio.plan !== 'pro' ? `
-              <button onclick="openPlanUpgrade('pro')" class="px-4 py-2 rounded-xl bg-stone-900 text-white text-xs font-medium hover:bg-stone-800 transition shrink-0">
+              <button onclick="openPlanUpgrade('pro')" class="px-4 py-2 rounded-xl bg-stone-900 text-white text-xs font-medium whitespace-nowrap hover:bg-stone-800 transition shrink-0">
                 อัปเกรดเป็น Studio Pro
               </button>
             ` : ''}
@@ -2616,38 +2669,45 @@
 
           <h2 class="text-lg font-semibold text-stone-800 mb-4">อัลบั้มส่งงานของสตูดิโอ (${myAlbums.length})</h2>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            ${myAlbums.map(alb => `
-              <div class="bg-white rounded-2xl overflow-hidden border border-stone-200/80 shadow-sm hover:shadow-md transition flex flex-col">
-                <div class="relative h-44 bg-stone-200">
-                  <img src="${escapeHtml(alb.coverUrl)}" alt="${escapeHtml(alb.title)}" class="w-full h-full object-cover" />
-                  <div class="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md text-white text-[11px]">
-                    ${alb.photos.length} รูป
-                  </div>
-                  ${alb.pinCode ? `
-                    <div class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-amber-500 text-white text-[11px] font-medium">
-                      ล็อก PIN
+            ${myAlbums.map(alb => {
+              const isSample = isSampleOrDemoAlbum(alb);
+              return `
+                <div class="bg-white rounded-2xl overflow-hidden border border-stone-200/80 shadow-sm hover:shadow-md transition flex flex-col min-w-0">
+                  <div class="relative h-44 bg-stone-200">
+                    <img src="${escapeHtml(alb.coverUrl)}" alt="${escapeHtml(alb.title)}" class="w-full h-full object-cover" />
+                    <div class="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md text-white text-[11px]">
+                      ${alb.photos.length} รูป
                     </div>
-                  ` : ''}
-                </div>
-                <div class="p-5 flex-1 flex flex-col justify-between">
-                  <div>
-                    <h3 class="font-serif-display text-xl font-semibold text-stone-900 line-clamp-1">${escapeHtml(alb.title)}</h3>
-                    <p class="text-xs text-stone-500 mt-1 line-clamp-1">${escapeHtml(alb.dateLocation)}</p>
+                    ${isSample ? `
+                      <div class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-amber-600 text-white text-[11px] font-medium">
+                        ตัวอย่าง (ไม่กินโควตา)
+                      </div>
+                    ` : (alb.pinCode ? `
+                      <div class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-amber-500 text-white text-[11px] font-medium">
+                        ล็อก PIN
+                      </div>
+                    ` : '')}
                   </div>
-                  <div class="mt-5 pt-4 border-t border-stone-100 flex items-center justify-between gap-2">
-                    <button onclick="state.activeAlbumId='${escapeHtml(alb.id)}'; state.activeView='editor'; render();" class="flex-1 py-2 rounded-xl text-white text-xs font-medium text-center shadow-sm hover:opacity-90 transition" style="background-color: var(--accent-color);">
-                      จัดการ & เพิ่มรูป
-                    </button>
-                    <button onclick="state.activeAlbumId='${escapeHtml(alb.id)}'; state.activeView='gallery'; render();" class="px-3 py-2 rounded-xl border border-stone-200 text-xs font-medium hover:bg-stone-50 transition">
-                      ดูหน้าลูกค้า
-                    </button>
-                    <button onclick="deleteAlbum('${escapeHtml(alb.id)}')" title="ลบอัลบั้ม" class="p-2 rounded-xl text-stone-400 hover:text-red-600 hover:bg-red-50 transition">
-                      🗑
-                    </button>
+                  <div class="p-5 flex-1 flex flex-col justify-between min-w-0">
+                    <div class="min-w-0">
+                      <h3 class="font-serif-display text-xl font-semibold text-stone-900 truncate">${escapeHtml(alb.title)}</h3>
+                      <p class="text-xs text-stone-500 mt-1 truncate">${escapeHtml(alb.dateLocation)}</p>
+                    </div>
+                    <div class="mt-5 pt-4 border-t border-stone-100 flex items-center justify-between gap-2">
+                      <button onclick="state.activeAlbumId='${escapeHtml(alb.id)}'; state.activeView='editor'; render();" class="flex-1 py-2 rounded-xl text-white text-xs font-medium whitespace-nowrap text-center shadow-sm hover:opacity-90 transition" style="background-color: var(--accent-color);">
+                        จัดการ & เพิ่มรูป
+                      </button>
+                      <button onclick="state.activeAlbumId='${escapeHtml(alb.id)}'; state.activeView='gallery'; render();" class="px-3 py-2 rounded-xl border border-stone-200 text-xs font-medium whitespace-nowrap hover:bg-stone-50 transition">
+                        ดูหน้าลูกค้า
+                      </button>
+                      <button onclick="deleteAlbum('${escapeHtml(alb.id)}')" title="ลบอัลบั้ม" class="p-2 rounded-xl text-stone-400 hover:text-red-600 hover:bg-red-50 transition shrink-0">
+                        🗑
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            `).join('')}
+              `;
+            }).join('')}
           </div>
         </div>
       `;
@@ -2662,35 +2722,35 @@
       return `
         <div class="max-w-7xl mx-auto px-4 sm:px-6 py-6">
           <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
-            <div class="flex items-center gap-3">
-              <button onclick="state.activeView='dashboard'; render();" class="px-3 py-1.5 rounded-xl border border-stone-300 bg-white text-xs font-medium hover:bg-stone-50">
+            <div class="flex items-center gap-3 min-w-0">
+              <button onclick="state.activeView='dashboard'; render();" class="px-3 py-1.5 rounded-xl border border-stone-300 bg-white text-xs font-medium whitespace-nowrap shrink-0 hover:bg-stone-50">
                 ← กลับหน้ารวมอัลบั้ม
               </button>
-              <div>
-                <h1 class="text-base sm:text-lg font-semibold text-stone-900">ปรับแต่งอัลบั้ม: ${escapeHtml(album.title)}</h1>
-                <p class="text-xs text-stone-500">${sb ? 'ซิงก์ข้อมูลลงฐานข้อมูล Cloud อัตโนมัติ' : 'บันทึกในเบราว์เซอร์อัตโนมัติ'}</p>
+              <div class="min-w-0">
+                <h1 class="text-base sm:text-lg font-semibold text-stone-900 truncate">ปรับแต่งอัลบั้ม: ${escapeHtml(album.title)}</h1>
+                <p class="text-xs text-stone-500 truncate">${sb ? 'ซิงก์ข้อมูลลงฐานข้อมูล Cloud อัตโนมัติ' : 'บันทึกในเบราว์เซอร์อัตโนมัติ'}</p>
               </div>
             </div>
-            <div class="flex items-center gap-2">
-              <button onclick="ui.albumQrModalOpen=true; render();" class="px-3.5 py-2 rounded-xl border border-stone-300 bg-white text-xs font-medium hover:bg-stone-50">
+            <div class="flex items-center gap-2 shrink-0">
+              <button onclick="ui.albumQrModalOpen=true; render();" class="px-3.5 py-2 rounded-xl border border-stone-300 bg-white text-xs font-medium whitespace-nowrap hover:bg-stone-50">
                 QR ส่งให้ลูกค้า
               </button>
-              <button onclick="state.activeView='gallery'; render();" class="px-4 py-2 rounded-xl text-white text-xs font-medium shadow-sm" style="background-color: var(--accent-color);">
+              <button onclick="state.activeView='gallery'; render();" class="px-4 py-2 rounded-xl text-white text-xs font-medium whitespace-nowrap shadow-sm" style="background-color: var(--accent-color);">
                 เปิดดูหน้าเว็บจริง ↗
               </button>
             </div>
           </div>
 
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div class="lg:col-span-7 bg-white rounded-3xl border border-stone-200/80 shadow-sm overflow-hidden">
-              <div class="flex border-b border-stone-200 bg-stone-50/70 overflow-x-auto no-scrollbar">
+            <div class="lg:col-span-7 min-w-0 bg-white rounded-3xl border border-stone-200/80 shadow-sm overflow-hidden">
+              <div class="scroll-x-bar flex border-b border-stone-200 bg-stone-50/70 px-1">
                 ${[
-                  { id: 'general', label: '1. ข้อมูลทั่วไป & หน้าปก' },
-                  { id: 'categories', label: `2. หมวดหมู่ & โฟลเดอร์แยก (${album.categories.length})` },
-                  { id: 'photos', label: `3. รูปภาพ & Google Drive (${album.photos.length})` },
-                  { id: 'theme', label: '4. ธีมสี & ตารางโชว์ภาพ' }
+                  { id: 'general', label: '1. ข้อมูล & หน้าปก' },
+                  { id: 'categories', label: `2. หมวดหมู่ (${album.categories.length})` },
+                  { id: 'photos', label: `3. รูปภาพ (${album.photos.length})` },
+                  { id: 'theme', label: '4. ธีมสี & ตาราง' }
                 ].map(tab => `
-                  <button onclick="ui.editorTab='${tab.id}'; render();" class="px-4 py-3.5 text-xs sm:text-sm font-medium whitespace-nowrap border-b-2 transition ${ui.editorTab === tab.id ? 'border-stone-900 text-stone-900 bg-white' : 'border-transparent text-stone-500 hover:text-stone-800'}">
+                  <button onclick="ui.editorTab='${tab.id}'; render();" class="px-3.5 py-3.5 text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 border-b-2 transition ${ui.editorTab === tab.id ? 'border-stone-900 text-stone-900 bg-white' : 'border-transparent text-stone-500 hover:text-stone-800'}">
                     ${tab.label}
                   </button>
                 `).join('')}
@@ -2724,8 +2784,8 @@
                     </div>
                   </div>
                   
-                  <div class="flex items-center justify-between p-4 rounded-2xl bg-stone-50 border border-stone-200">
-                    <div>
+                  <div class="flex items-center justify-between p-4 rounded-2xl bg-stone-50 border border-stone-200 gap-3">
+                    <div class="min-w-0">
                       <div class="text-sm font-semibold text-stone-900">แสดงแถบสรุปและปุ่มคัดลอกรูปที่กดถูกใจ</div>
                       <p class="text-xs text-stone-500 mt-0.5">เปิดหรือปิดแถบ "คุณกดถูกใจเลือกภาพไว้แล้ว X รูป" ด้านบนแกลเลอรี</p>
                     </div>
@@ -2755,8 +2815,8 @@
                 ` : ''}
 
                 ${ui.editorTab === 'categories' ? `
-                  <div class="flex items-center justify-between p-4 rounded-2xl bg-stone-50 border border-stone-200">
-                    <div>
+                  <div class="flex items-center justify-between p-4 rounded-2xl bg-stone-50 border border-stone-200 gap-3">
+                    <div class="min-w-0">
                       <div class="text-sm font-semibold text-stone-900">แสดงแถบหมวดหมู่ให้ลูกค้าเลือกกรอง</div>
                       <p class="text-xs text-stone-500 mt-0.5">หากปิดไว้ หน้าลูกค้าจะแสดงรูปทั้งหมดรวมกันแบบคลีนๆ</p>
                     </div>
@@ -2767,7 +2827,7 @@
                   </div>
 
                   <div class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80 space-y-2.5">
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-2">
                       <span class="text-xs font-semibold text-stone-800">จัดชุดหัวข้ออัตโนมัติตามประเภทงาน</span>
                       <span class="text-[11px] text-stone-500">คลิกเพื่อเติมหมวดหมู่ทันที</span>
                     </div>
@@ -2804,7 +2864,7 @@
                                 <button type="button" onclick="moveCategory(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="px-1.5 py-0.5 text-[10px] rounded border border-stone-200 bg-white hover:bg-stone-100 disabled:opacity-30">▲</button>
                                 <button type="button" onclick="moveCategory(${idx}, 1)" ${idx === album.categories.length - 1 ? 'disabled' : ''} class="px-1.5 py-0.5 text-[10px] rounded border border-stone-200 bg-white hover:bg-stone-100 disabled:opacity-30 mt-0.5">▼</button>
                               </div>
-                              <div class="relative flex-1">
+                              <div class="relative flex-1 min-w-0">
                                 <input type="text" value="${escapeHtml(cat)}" onchange="renameCategory(${idx}, this.value)" class="w-full pl-3.5 pr-16 py-2 rounded-xl border border-stone-300 bg-white text-sm font-medium" />
                                 <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-stone-400">${photoCount} รูป</span>
                               </div>
@@ -2821,10 +2881,10 @@
                                 value="${mappedFid ? 'https://drive.google.com/drive/folders/' + escapeHtml(mappedFid) : ''}"
                                 onchange="setCategoryDriveFolderFromInput(this)"
                                 placeholder="วางลิงก์โฟลเดอร์ Drive เฉพาะหมวดนี้ (ถ้ามี)..."
-                                class="flex-1 px-3 py-1.5 rounded-lg border ${mappedFid ? 'border-emerald-300 bg-white text-emerald-950' : 'border-stone-200 bg-white text-stone-700'} text-xs font-mono focus:outline-none"
+                                class="flex-1 min-w-0 px-3 py-1.5 rounded-lg border ${mappedFid ? 'border-emerald-300 bg-white text-emerald-950' : 'border-stone-200 bg-white text-stone-700'} text-xs font-mono focus:outline-none"
                               />
                               ${mappedFid ? `
-                                <button type="button" data-cat-idx="${idx}" onclick="clearCategoryDriveFolderByIdx(this)" title="ยกเลิกการผูกโฟลเดอร์" class="px-2 py-1 text-[11px] text-stone-400 hover:text-red-600">
+                                <button type="button" data-cat-idx="${idx}" onclick="clearCategoryDriveFolderByIdx(this)" title="ยกเลิกการผูกโฟลเดอร์" class="px-2 py-1 text-[11px] text-stone-400 hover:text-red-600 shrink-0">
                                   ✕
                                 </button>
                               ` : ''}
@@ -2835,12 +2895,12 @@
                     </div>
 
                     <div class="flex flex-col sm:flex-row gap-2">
-                      <input id="new-cat-input" type="text" placeholder="พิมพ์ชื่อหมวดหมู่ใหม่ เช่น พรีเวดดิ้ง, After Party..." class="flex-1 px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" onkeydown="if(event.key==='Enter'){ event.preventDefault(); addCategory(); }" />
+                      <input id="new-cat-input" type="text" placeholder="พิมพ์ชื่อหมวดหมู่ใหม่ เช่น พรีเวดดิ้ง, After Party..." class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" onkeydown="if(event.key==='Enter'){ event.preventDefault(); addCategory(); }" />
                       <div class="flex gap-2 shrink-0">
-                        <button type="button" onclick="suggestSmartCategory()" class="px-3.5 py-2.5 rounded-xl border border-stone-300 bg-stone-50 hover:bg-stone-100 text-stone-800 text-xs font-medium">
+                        <button type="button" onclick="suggestSmartCategory()" class="px-3.5 py-2.5 rounded-xl border border-stone-300 bg-stone-50 hover:bg-stone-100 text-stone-800 text-xs font-medium whitespace-nowrap">
                           ✨ คิดชื่อให้
                         </button>
-                        <button type="button" onclick="addCategory()" class="px-4 py-2.5 rounded-xl bg-stone-900 text-white text-xs font-medium hover:bg-stone-800">
+                        <button type="button" onclick="addCategory()" class="px-4 py-2.5 rounded-xl bg-stone-900 text-white text-xs font-medium hover:bg-stone-800 whitespace-nowrap">
                           + เพิ่มหมวดหมู่
                         </button>
                       </div>
@@ -2865,7 +2925,7 @@
                 ${ui.editorTab === 'photos' ? `
                   <div class="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200 space-y-3">
                     <div class="flex items-center justify-between gap-2">
-                      <div>
+                      <div class="min-w-0">
                         <div class="text-sm font-semibold text-emerald-950">ซิงก์โฟลเดอร์ Google Drive อัตโนมัติ (ทุก 10 วินาที)</div>
                         <p class="text-[11px] text-emerald-800">
                           ${mappedCount > 0
@@ -2884,7 +2944,7 @@
                         value="${album.driveFolderId ? 'https://drive.google.com/drive/folders/' + escapeHtml(album.driveFolderId) : ''}"
                         onchange="const fid = extractDriveFolderId(this.value); updateAlbumField('driveFolderId', fid); if(fid) syncGoogleDriveFolderNow(false);"
                         placeholder="วางลิงก์โฟลเดอร์หลัก (ถ้ามี) เช่น https://drive.google.com/drive/folders/1AbCdEf..."
-                        class="flex-1 px-3.5 py-2 rounded-xl border border-emerald-300 bg-white text-xs font-mono"
+                        class="flex-1 min-w-0 px-3.5 py-2 rounded-xl border border-emerald-300 bg-white text-xs font-mono"
                       />
                       <button type="button" onclick="syncGoogleDriveFolderNow(false)" class="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-medium hover:bg-emerald-800 shrink-0">
                         เช็กภาพใหม่ตอนนี้
@@ -2908,7 +2968,7 @@
                   </div>
 
                   <div class="p-4 rounded-2xl bg-stone-50 border border-stone-200 space-y-3">
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-2">
                       <div class="text-sm font-semibold text-stone-900">นำเข้ารูปจาก Google Drive (วางลิงก์แชร์รายรูป)</div>
                       <span class="text-[11px] text-stone-500">ตั้งแชร์แบบ "ทุกคนที่มีลิงก์"</span>
                     </div>
@@ -2926,7 +2986,7 @@
                           ${album.categories.map(c => `<option value="${escapeHtml(c)}" ${ui.driveTargetCategory === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
                         </select>
                       </div>
-                      <div class="flex items-center gap-2">
+                      <div class="flex flex-wrap items-center gap-2">
                         <label class="px-3.5 py-2 rounded-xl border border-stone-300 bg-white text-xs font-medium cursor-pointer hover:bg-stone-100">
                           + เลือกไฟล์ .JPG จากเครื่อง
                           <input type="file" accept=".jpg,.jpeg,image/jpeg" multiple onchange="handleLocalImageUpload(event, 'photos')" class="hidden" />
@@ -2966,7 +3026,7 @@
                             ${album.categories.map(c => `<option value="${escapeHtml(c)}" ${p.category === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
                           </select>
                         </div>
-                        <button onclick="deletePhoto('${escapeHtml(p.id)}')" class="p-2 text-stone-400 hover:text-red-600 text-xs">ลบ</button>
+                        <button onclick="deletePhoto('${escapeHtml(p.id)}')" class="p-2 text-stone-400 hover:text-red-600 text-xs shrink-0">ลบ</button>
                       </div>
                     `).join('')}
                   </div>
@@ -2975,11 +3035,11 @@
                 ${ui.editorTab === 'theme' ? `
                   <div>
                     <label class="block text-xs font-semibold text-stone-700 mb-2">โทนสีสำเร็จรูป (Presets)</label>
-                    <div class="grid grid-cols-2 gap-2.5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       ${Object.entries(THEME_PRESETS).map(([key, p]) => `
-                        <button onclick="applyPresetTheme('${key}')" class="p-3 rounded-2xl border text-left flex items-center gap-3 transition ${t.preset === key ? 'border-stone-900 ring-1 ring-stone-900' : 'border-stone-200 hover:bg-stone-50'}">
+                        <button onclick="applyPresetTheme('${key}')" class="p-3 rounded-2xl border text-left flex items-center gap-3 min-w-0 transition ${t.preset === key ? 'border-stone-900 ring-1 ring-stone-900' : 'border-stone-200 hover:bg-stone-50'}">
                           <span class="w-7 h-7 rounded-full border shrink-0" style="background-color: ${p.bgColor}; border-color: ${p.accentColor};"></span>
-                          <span class="text-xs font-medium text-stone-800">${p.name}</span>
+                          <span class="text-xs font-medium text-stone-800 truncate">${p.name}</span>
                         </button>
                       `).join('')}
                     </div>
@@ -3031,8 +3091,8 @@
             </div>
 
             <!-- LIVE PREVIEW -->
-            <div class="lg:col-span-5 sticky top-20">
-              <div class="flex items-center justify-between mb-3">
+            <div class="lg:col-span-5 min-w-0 sticky top-20">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <span class="text-xs font-semibold text-stone-600 uppercase tracking-wider">ตัวอย่างหน้าแสดงผลจริง</span>
                 <div class="inline-flex rounded-full bg-stone-200/80 p-1 text-xs">
                   <button onclick="ui.previewDevice='desktop'; render();" class="px-3 py-1 rounded-full font-medium transition ${ui.previewDevice === 'desktop' ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600'}">คอมพิวเตอร์ (${t.desktopCols || 3})</button>
@@ -3044,15 +3104,15 @@
                 <div class="relative h-44 overflow-hidden flex items-end p-4 text-white">
                   <img src="${escapeHtml(album.coverUrl)}" class="absolute inset-0 w-full h-full object-cover" />
                   <div class="absolute inset-0 bg-black/45"></div>
-                  <div class="relative z-10">
-                    <div class="font-serif-display text-xl font-semibold leading-tight">${escapeHtml(album.title)}</div>
-                    <div class="text-[11px] opacity-85 mt-0.5">${escapeHtml(album.dateLocation)}</div>
+                  <div class="relative z-10 min-w-0">
+                    <div class="font-serif-display text-xl font-semibold leading-tight truncate">${escapeHtml(album.title)}</div>
+                    <div class="text-[11px] opacity-85 mt-0.5 truncate">${escapeHtml(album.dateLocation)}</div>
                   </div>
                 </div>
 
                 <div class="p-4">
                   ${album.showCategories ? `
-                    <div class="flex gap-1.5 overflow-x-auto no-scrollbar mb-3">
+                    <div class="scroll-x-bar flex gap-1.5 pb-1 mb-3">
                       <span class="px-2.5 py-1 rounded-full text-[10px] text-white shrink-0" style="background-color: ${t.accentColor};">ทั้งหมด</span>
                       ${album.categories.slice(0, 3).map(c => `<span class="px-2.5 py-1 rounded-full text-[10px] border opacity-75 shrink-0">${escapeHtml(c)}</span>`).join('')}
                     </div>
@@ -3222,7 +3282,7 @@
                   <input name="password" type="password" required value="${!sb && ui.authTab === 'login' ? '1234' : ''}" placeholder="••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
                 </div>
                 <button type="submit" ${ui.authLoading ? 'disabled' : ''} class="w-full py-3 rounded-xl bg-stone-900 text-white text-sm font-medium hover:bg-stone-800 transition">
-                  ${ui.authLoading ? 'กำลังดำเนินการ...' : (ui.authTab === 'login' ? 'เข้าสู่ระบบหลังบ้าน' : 'สมัครใช้งานฟรี (สร้างได้ 3 อัลบั้ม)')}
+                  ${ui.authLoading ? 'กำลังดำเนินการ...' : (ui.authTab === 'login' ? 'เข้าสู่ระบบหลังบ้าน' : 'สมัครใช้งานฟรี (สร้างได้ 3 อัลบั้มงานจริง)')}
                 </button>
               </form>
             </div>
@@ -3268,7 +3328,7 @@
                   <label class="block text-xs font-semibold text-stone-700 mb-1">สีประจำแบรนด์</label>
                   <input name="accentColor" type="color" value="#8c6d46" class="w-full h-10 rounded-xl border border-stone-300 cursor-pointer" />
                 </div>
-                <button type="submit" class="w-full py-3 rounded-xl bg-stone-900 text-white text-sm font-medium">เริ่มต้นใช้งานฟรี (3 อัลบั้ม)</button>
+                <button type="submit" class="w-full py-3 rounded-xl bg-stone-900 text-white text-sm font-medium">เริ่มต้นใช้งานฟรี (3 อัลบั้มงานจริง)</button>
               </form>
             </div>
           </div>
