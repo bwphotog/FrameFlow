@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>BIG BOOM STUDIO — ระบบส่งงานภาพถ่ายออนไลน์ & สตูดิโอแกลเลอรี</title>
+  <title>FrameFlow — ระบบส่งงานภาพถ่ายออนไลน์ & สตูดิโอแกลเลอรี</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -17,7 +17,7 @@
       --text-color: #1c1917;
       --muted-color: #78716c;
       --accent-color: #8c6d46;
-      --border-color: rgba(28, 25, 23, 0.1);
+      --border-color: rgba(28, 25, 23, 0.12);
     }
     body {
       font-family: 'Prompt', sans-serif;
@@ -149,6 +149,10 @@
     ];
 
     const DEFAULT_SITE_CONFIG = {
+      surfaceMode: 'light', // 'light' | 'dark'
+      showCreatorBio: false, // ซ่อนบล็อกแนะนำตัวผู้สร้างระบบตามค่าเริ่มต้น
+      showPoweredBy: true,
+      poweredByText: 'Powered by FrameFlow',
       heroBadge: 'ระบบแกลเลอรีส่งงานภาพถ่าย & QR Code สำหรับช่างภาพ',
       heroTitleLine1: 'ส่งงานภาพถ่ายให้ลูกค้า',
       heroTitleHighlight: 'สแกน QR รับรูปได้ทันที',
@@ -165,8 +169,8 @@
       siteConfig: { ...DEFAULT_SITE_CONFIG },
       studios: [
         {
-          id: 'studio-bigboom',
-          name: 'BIG BOOM STUDIO',
+          id: 'studio-frameflow',
+          name: 'FrameFlow',
           customSiteTitle: '',
           tagline: 'Capturing Timeless Moments • Wedding, Event & Graduation Photography',
           bio: '',
@@ -185,7 +189,7 @@
       albums: [
         {
           id: DEMO_ALBUM_ID,
-          studioId: 'studio-bigboom',
+          studioId: 'studio-frameflow',
           title: '[DEMO] Nicha & Thanawat — The Garden Vows',
           dateLocation: 'ตัวอย่างหน้างานจริง • สแกน QR & กรองหมวดหมู่ได้ทันที',
           welcomeText: 'นี่คือหน้าเดโม่สำหรับทดลองใช้งานจริง สามารถลองกดสลับหมวดหมู่ กดหัวใจ เลือกดาวน์โหลด เปิดสไลด์โชว์ หรือกดดู QR Code ได้เลยครับ',
@@ -261,6 +265,14 @@
       champagne: { name: 'Warm Champagne (ครีมอบอุ่น)', bgColor: '#f6f1eb', surfaceColor: '#fffdf9', textColor: '#292524', accentColor: '#9a6b4c' },
       midnight: { name: 'Midnight Luxury (ดาร์กแกลเลอรี)', bgColor: '#121110', surfaceColor: '#1c1a18', textColor: '#f5f5f4', accentColor: '#c8a97e' }
     };
+
+    function getSiteConfig() {
+      return { ...DEFAULT_SITE_CONFIG, ...(state.siteConfig || {}) };
+    }
+
+    function isDarkSurfaceMode() {
+      return getSiteConfig().surfaceMode === 'dark';
+    }
 
     function isSampleOrDemoAlbum(alb) {
       if (!alb) return false;
@@ -691,7 +703,7 @@
     function isMainAdmin() {
       const st = getCurrentStudio();
       if (!st) return false;
-      return st.id === 'studio-bigboom' || ADMIN_EMAILS.includes((st.email || '').toLowerCase());
+      return st.id === 'studio-frameflow' || st.id === 'studio-bigboom' || ADMIN_EMAILS.includes((st.email || '').toLowerCase());
     }
 
     function saveSiteConfigFromForm(e) {
@@ -701,7 +713,14 @@
         return;
       }
       const f = e.target;
+      const currentCfg = getSiteConfig();
+      const rawPoweredText = f.poweredByText ? f.poweredByText.value.trim() : currentCfg.poweredByText;
       state.siteConfig = {
+        ...currentCfg,
+        surfaceMode: f.surfaceMode && f.surfaceMode.value === 'dark' ? 'dark' : 'light',
+        showCreatorBio: Boolean(f.showCreatorBio && f.showCreatorBio.checked),
+        showPoweredBy: Boolean(f.showPoweredBy && f.showPoweredBy.checked),
+        poweredByText: rawPoweredText || 'Powered by FrameFlow',
         heroBadge: f.heroBadge.value.trim(),
         heroTitleLine1: f.heroTitleLine1.value.trim(),
         heroTitleHighlight: f.heroTitleHighlight.value.trim(),
@@ -713,7 +732,17 @@
       ui.siteEditorOpen = false;
       saveState();
       render();
-      showToast('อัปเดตข้อมูลหน้าเว็บหลักเรียบร้อยแล้ว!');
+      showToast('อัปเดตการตั้งค่าหน้าเว็บหลักเรียบร้อยแล้ว!');
+    }
+
+    function renderFooterCredit(studioName) {
+      const cfg = getSiteConfig();
+      const fallbackText = `Powered by ${studioName || 'FrameFlow'}`;
+      const creditText = (cfg.poweredByText || '').trim() || fallbackText;
+      if (cfg.showPoweredBy === false) {
+        return `<p class="opacity-40 text-[11px]">© ${escapeHtml(studioName || 'FrameFlow')}</p>`;
+      }
+      return `<p class="opacity-65 text-[11px] font-medium">${escapeHtml(creditText)}</p>`;
     }
 
     function goToLanding() {
@@ -954,17 +983,28 @@
     function applyThemeVariables(album) {
       const t = album?.theme || THEME_PRESETS.ivory;
       const root = document.documentElement;
+      const darkMode = isDarkSurfaceMode();
+      const studio = getCurrentStudio() || getAlbumStudio(album);
+      const accent = studio ? studio.accentColor : '#8c6d46';
+
       if (state.activeView === 'gallery' || state.activeView === 'demo') {
         root.style.setProperty('--bg-color', t.bgColor);
         root.style.setProperty('--surface-color', t.surfaceColor);
         root.style.setProperty('--text-color', t.textColor);
         root.style.setProperty('--accent-color', t.accentColor);
+        root.style.setProperty('--border-color', 'rgba(120, 113, 108, 0.22)');
+      } else if (darkMode) {
+        root.style.setProperty('--bg-color', '#121110');
+        root.style.setProperty('--surface-color', '#1c1a18');
+        root.style.setProperty('--text-color', '#f5f5f4');
+        root.style.setProperty('--accent-color', accent || '#c8a97e');
+        root.style.setProperty('--border-color', 'rgba(245, 245, 244, 0.14)');
       } else {
         root.style.setProperty('--bg-color', '#faf9f6');
         root.style.setProperty('--surface-color', '#ffffff');
         root.style.setProperty('--text-color', '#1c1917');
-        const studio = getCurrentStudio() || getAlbumStudio(album);
-        root.style.setProperty('--accent-color', studio ? studio.accentColor : '#8c6d46');
+        root.style.setProperty('--accent-color', accent || '#8c6d46');
+        root.style.setProperty('--border-color', 'rgba(28, 25, 23, 0.12)');
       }
     }
 
@@ -1932,6 +1972,10 @@
       const album = getActiveAlbum();
       const albumStudio = getAlbumStudio(album);
       const currentStudio = getCurrentStudio();
+      const dark = isDarkSurfaceMode() && state.activeView !== 'gallery' && state.activeView !== 'demo';
+      const displayedBrand = (state.activeView === 'gallery' || state.activeView === 'demo')
+        ? albumStudio.name
+        : (currentStudio?.name || 'FrameFlow');
 
       return `
         <header class="sticky top-0 z-40 backdrop-blur-md border-b transition-colors" style="background-color: color-mix(in srgb, var(--bg-color) 88%, transparent); border-color: var(--border-color);">
@@ -1939,11 +1983,11 @@
             <div class="flex items-center gap-3 min-w-0">
               <button onclick="goToLanding()" class="text-left group flex items-center gap-2.5 min-w-0">
                 <span class="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-semibold shrink-0 shadow-sm" style="background-color: var(--accent-color);">
-                  ${escapeHtml((state.activeView === 'gallery' || state.activeView === 'demo' ? albumStudio.name : (currentStudio?.name || albumStudio.name)).charAt(0).toUpperCase())}
+                  ${escapeHtml(displayedBrand.charAt(0).toUpperCase())}
                 </span>
                 <div class="min-w-0 truncate">
                   <div class="font-serif-display text-lg sm:text-xl font-semibold tracking-wide truncate">
-                    ${escapeHtml(state.activeView === 'gallery' || state.activeView === 'demo' ? albumStudio.name : (currentStudio?.name || albumStudio.name))}
+                    ${escapeHtml(displayedBrand)}
                   </div>
                 </div>
               </button>
@@ -1965,7 +2009,7 @@
                 <button onclick="state.activeView='editor'; render();" class="hidden md:inline-flex px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap transition ${state.activeView === 'editor' ? 'text-white shadow-sm' : 'opacity-75 hover:opacity-100'}" style="${state.activeView === 'editor' ? 'background-color: var(--accent-color);' : ''}">
                   แก้ไขอัลบั้มนี้
                 </button>
-                <button onclick="state.activeView='dashboard'; render();" class="px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap border transition ${state.activeView === 'dashboard' ? 'bg-stone-900 text-white border-stone-900' : 'border-stone-300/70 hover:bg-stone-500/10'}">
+                <button onclick="state.activeView='dashboard'; render();" class="px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap border transition ${state.activeView === 'dashboard' ? (dark ? 'bg-white text-stone-900 border-white' : 'bg-stone-900 text-white border-stone-900') : 'hover:bg-stone-500/10'}" style="border-color: var(--border-color);">
                   สตูดิโอของฉัน
                 </button>
               ` : `
@@ -1985,7 +2029,8 @@
     function renderLandingPage() {
       const demoAlbum = state.albums.find(a => a.id === DEMO_ALBUM_ID) || state.albums[0];
       const studio = getAlbumStudio(demoAlbum);
-      const cfg = { ...DEFAULT_SITE_CONFIG, ...(state.siteConfig || {}) };
+      const cfg = getSiteConfig();
+      const showBio = Boolean(cfg.showCreatorBio);
 
       return `
         <!-- 1. HERO LANDING -->
@@ -2078,27 +2123,29 @@
           </div>
         </section>
 
-        <!-- 3. ABOUT / CREATOR & STUDIO PROFILE -->
-        <section id="about-section" class="border-y py-14 sm:py-16" style="background-color: var(--surface-color); border-color: var(--border-color);">
-          <div class="max-w-5xl mx-auto px-4 sm:px-8 grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
-            <div class="md:col-span-4 flex justify-center">
-              <div class="w-40 h-40 sm:w-48 sm:h-48 rounded-3xl flex flex-col items-center justify-center text-white shadow-lg p-6 text-center" style="background-color: var(--accent-color);">
-                <span class="font-serif-display text-4xl font-semibold">${escapeHtml(studio.name.charAt(0).toUpperCase())}</span>
-                <span class="text-xs tracking-widest uppercase opacity-90 mt-2 break-words">${escapeHtml(studio.name)}</span>
+        ${showBio ? `
+          <!-- 3. ABOUT / CREATOR & STUDIO PROFILE -->
+          <section id="about-section" class="border-y py-14 sm:py-16" style="background-color: var(--surface-color); border-color: var(--border-color);">
+            <div class="max-w-5xl mx-auto px-4 sm:px-8 grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
+              <div class="md:col-span-4 flex justify-center">
+                <div class="w-40 h-40 sm:w-48 sm:h-48 rounded-3xl flex flex-col items-center justify-center text-white shadow-lg p-6 text-center" style="background-color: var(--accent-color);">
+                  <span class="font-serif-display text-4xl font-semibold">${escapeHtml(studio.name.charAt(0).toUpperCase())}</span>
+                  <span class="text-xs tracking-widest uppercase opacity-90 mt-2 break-words">${escapeHtml(studio.name)}</span>
+                </div>
+              </div>
+              <div class="md:col-span-8 min-w-0 space-y-3">
+                <p class="text-xs uppercase tracking-[0.2em] opacity-60">ABOUT THE CREATOR & STUDIO</p>
+                <h2 class="font-serif-display text-3xl sm:text-4xl font-semibold break-words">${escapeHtml(cfg.aboutHeading)}</h2>
+                ${studio.bio ? `<p class="text-sm leading-relaxed opacity-85 break-words">${escapeHtml(studio.bio)}</p>` : ''}
+                <div class="pt-2 flex flex-wrap gap-4 text-xs sm:text-sm opacity-80">
+                  ${studio.contactLine ? `<span>LINE: <strong>${escapeHtml(studio.contactLine)}</strong></span>` : ''}
+                  ${studio.contactIg ? `<span>IG: <strong>${escapeHtml(studio.contactIg)}</strong></span>` : ''}
+                  ${studio.contactPhone ? `<span>โทร: <strong>${escapeHtml(studio.contactPhone)}</strong></span>` : ''}
+                </div>
               </div>
             </div>
-            <div class="md:col-span-8 min-w-0 space-y-3">
-              <p class="text-xs uppercase tracking-[0.2em] opacity-60">ABOUT THE CREATOR & STUDIO</p>
-              <h2 class="font-serif-display text-3xl sm:text-4xl font-semibold break-words">${escapeHtml(cfg.aboutHeading)}</h2>
-              ${studio.bio ? `<p class="text-sm leading-relaxed opacity-85 break-words">${escapeHtml(studio.bio)}</p>` : ''}
-              <div class="pt-2 flex flex-wrap gap-4 text-xs sm:text-sm opacity-80">
-                ${studio.contactLine ? `<span>LINE: <strong>${escapeHtml(studio.contactLine)}</strong></span>` : ''}
-                ${studio.contactIg ? `<span>IG: <strong>${escapeHtml(studio.contactIg)}</strong></span>` : ''}
-                ${studio.contactPhone ? `<span>โทร: <strong>${escapeHtml(studio.contactPhone)}</strong></span>` : ''}
-              </div>
-            </div>
-          </div>
-        </section>
+          </section>
+        ` : ''}
 
         <!-- 4. PRICING PLANS -->
         <section id="pricing-section" class="max-w-7xl mx-auto px-4 sm:px-8 py-14 sm:py-20">
@@ -2113,7 +2160,7 @@
               <div class="rounded-3xl p-6 sm:p-7 border flex flex-col justify-between shadow-sm min-w-0 ${plan.featured ? 'ring-2 shadow-xl' : ''}" style="background-color: var(--surface-color); border-color: ${plan.featured ? 'var(--accent-color)' : 'var(--border-color)'}; ${plan.featured ? '--tw-ring-color: var(--accent-color);' : ''}">
                 <div>
                   <div class="flex items-center justify-between gap-2 mb-3">
-                    <span class="text-xs font-semibold px-3 py-1 rounded-full ${plan.featured ? 'text-white' : 'bg-stone-500/10'}" style="${plan.featured ? 'background-color: var(--accent-color);' : ''}">
+                    <span class="text-xs font-semibold px-3 py-1 rounded-full ${plan.featured ? 'text-white' : 'bg-stone-500/15'}" style="${plan.featured ? 'background-color: var(--accent-color);' : ''}">
                       ${escapeHtml(plan.badge)}
                     </span>
                   </div>
@@ -2148,10 +2195,10 @@
           <p class="mb-3 opacity-80">${escapeHtml(studio.tagline || '')}</p>
           <div class="flex flex-wrap justify-center gap-4 mb-4">
             <button onclick="openDemoGallery()" class="underline hover:opacity-100">หน้าเดโม่</button>
-            <button onclick="scrollToSection('about-section')" class="underline hover:opacity-100">แนะนำตัว</button>
+            ${showBio ? `<button onclick="scrollToSection('about-section')" class="underline hover:opacity-100">แนะนำตัว</button>` : ''}
             <button onclick="scrollToSection('pricing-section')" class="underline hover:opacity-100">ราคาสมัครสมาชิก</button>
           </div>
-          <p class="opacity-50 text-[11px]">Powered by ${escapeHtml(studio.name)}</p>
+          ${renderFooterCredit(studio.name)}
         </footer>
       `;
     }
@@ -2415,7 +2462,7 @@
             ${studio.contactIg ? `<span>IG: ${escapeHtml(studio.contactIg)}</span>` : ''}
             ${studio.contactPhone ? `<span>โทร: ${escapeHtml(studio.contactPhone)}</span>` : ''}
           </div>
-          <p class="opacity-50 text-[11px]">Powered by ${escapeHtml(studio.name)}</p>
+          ${renderFooterCredit(studio.name)}
         </footer>
       `;
     }
@@ -2616,18 +2663,19 @@
       const usedCount = realAlbums.length;
       const maxFree = studio.freeQuota || 3;
       const quotaPct = Math.min(100, Math.round((usedCount / maxFree) * 100));
+      const dark = isDarkSurfaceMode();
 
       return `
         <div class="max-w-6xl mx-auto px-4 sm:px-8 py-8">
-          <div class="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-stone-200/80 mb-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div class="rounded-3xl p-6 sm:p-8 shadow-sm border mb-8 flex flex-col md:flex-row md:items-center justify-between gap-6" style="background-color: var(--surface-color); border-color: var(--border-color);">
             <div class="min-w-0">
-              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-stone-100 text-stone-700 text-xs font-medium mb-2 max-w-full">
+              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium mb-2 max-w-full" style="background-color: var(--bg-color);">
                 <span class="truncate">${sb ? 'Supabase Cloud Sync' : 'Local Preview Mode'}</span>
                 <span>•</span>
                 <span class="truncate">${escapeHtml(studio.email)}</span>
               </div>
-              <h1 class="font-serif-display text-3xl font-semibold text-stone-900 break-words">${escapeHtml(studio.name)}</h1>
-              <p class="text-sm text-stone-500 mt-1 break-words">${escapeHtml(studio.tagline || 'จัดการอัลบั้มส่งงานลูกค้าและปรับแต่งแบรนด์ของคุณ')}</p>
+              <h1 class="font-serif-display text-3xl font-semibold break-words">${escapeHtml(studio.name)}</h1>
+              <p class="text-sm opacity-70 mt-1 break-words">${escapeHtml(studio.tagline || 'จัดการอัลบั้มส่งงานลูกค้าและปรับแต่งแบรนด์ของคุณ')}</p>
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -2636,44 +2684,44 @@
                   ⚙ แก้ไขหน้าเว็บหลัก
                 </button>
               ` : ''}
-              <button onclick="ui.brandModalOpen=true; render();" class="px-4 py-2.5 rounded-xl border border-stone-300 text-xs sm:text-sm font-medium whitespace-nowrap hover:bg-stone-50 transition">
-                ตั้งค่าแบรนด์ & แนะนำตัว
+              <button onclick="ui.brandModalOpen=true; render();" class="px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-medium whitespace-nowrap hover:bg-stone-500/10 transition" style="border-color: var(--border-color);">
+                ตั้งค่าแบรนด์
               </button>
               <button onclick="createNewAlbum()" class="px-5 py-2.5 rounded-xl text-white text-xs sm:text-sm font-medium whitespace-nowrap shadow-sm hover:opacity-90 transition" style="background-color: var(--accent-color);">
                 + สร้างอัลบั้มใหม่
               </button>
-              <button onclick="logoutStudio()" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm whitespace-nowrap text-stone-500 hover:text-stone-900 hover:bg-stone-100 transition">
+              <button onclick="logoutStudio()" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm whitespace-nowrap opacity-75 hover:opacity-100 hover:bg-stone-500/10 transition">
                 ออกจากระบบ
               </button>
             </div>
           </div>
 
-          <div class="bg-white rounded-2xl p-5 border border-stone-200/80 mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="rounded-2xl p-5 border mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4" style="background-color: var(--surface-color); border-color: var(--border-color);">
             <div class="flex-1 min-w-0">
               <div class="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-medium mb-2">
                 <span>สิทธิ์ใช้งานแพ็กเกจ: <strong>${studio.plan === 'pro' ? 'Studio Pro (ไม่จำกัดอัลบั้ม)' : `Starter Free (${usedCount} / ${maxFree} อัลบั้มงานจริง)`}</strong></span>
-                ${studio.plan !== 'pro' ? `<span class="text-stone-500">เหลืออีก ${Math.max(0, maxFree - usedCount)} อัลบั้ม (อัลบั้มตัวอย่างไม่นับโควตา)</span>` : ''}
+                ${studio.plan !== 'pro' ? `<span class="opacity-70">เหลืออีก ${Math.max(0, maxFree - usedCount)} อัลบั้ม (อัลบั้มตัวอย่างไม่นับโควตา)</span>` : ''}
               </div>
               ${studio.plan !== 'pro' ? `
-                <div class="w-full h-2 rounded-full bg-stone-100 overflow-hidden">
+                <div class="w-full h-2 rounded-full overflow-hidden" style="background-color: var(--bg-color);">
                   <div class="h-full rounded-full transition-all" style="width: ${quotaPct}%; background-color: var(--accent-color);"></div>
                 </div>
               ` : ''}
             </div>
             ${studio.plan !== 'pro' ? `
-              <button onclick="openPlanUpgrade('pro')" class="px-4 py-2 rounded-xl bg-stone-900 text-white text-xs font-medium whitespace-nowrap hover:bg-stone-800 transition shrink-0">
+              <button onclick="openPlanUpgrade('pro')" class="px-4 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition shrink-0 ${dark ? 'bg-white text-stone-900 hover:bg-stone-200' : 'bg-stone-900 text-white hover:bg-stone-800'}">
                 อัปเกรดเป็น Studio Pro
               </button>
             ` : ''}
           </div>
 
-          <h2 class="text-lg font-semibold text-stone-800 mb-4">อัลบั้มส่งงานของสตูดิโอ (${myAlbums.length})</h2>
+          <h2 class="text-lg font-semibold mb-4">อัลบั้มส่งงานของสตูดิโอ (${myAlbums.length})</h2>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             ${myAlbums.map(alb => {
               const isSample = isSampleOrDemoAlbum(alb);
               return `
-                <div class="bg-white rounded-2xl overflow-hidden border border-stone-200/80 shadow-sm hover:shadow-md transition flex flex-col min-w-0">
-                  <div class="relative h-44 bg-stone-200">
+                <div class="rounded-2xl overflow-hidden border shadow-sm hover:shadow-md transition flex flex-col min-w-0" style="background-color: var(--surface-color); border-color: var(--border-color);">
+                  <div class="relative h-44 bg-stone-800">
                     <img src="${escapeHtml(alb.coverUrl)}" alt="${escapeHtml(alb.title)}" class="w-full h-full object-cover" />
                     <div class="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md text-white text-[11px]">
                       ${alb.photos.length} รูป
@@ -2690,17 +2738,17 @@
                   </div>
                   <div class="p-5 flex-1 flex flex-col justify-between min-w-0">
                     <div class="min-w-0">
-                      <h3 class="font-serif-display text-xl font-semibold text-stone-900 truncate">${escapeHtml(alb.title)}</h3>
-                      <p class="text-xs text-stone-500 mt-1 truncate">${escapeHtml(alb.dateLocation)}</p>
+                      <h3 class="font-serif-display text-xl font-semibold truncate">${escapeHtml(alb.title)}</h3>
+                      <p class="text-xs opacity-65 mt-1 truncate">${escapeHtml(alb.dateLocation)}</p>
                     </div>
-                    <div class="mt-5 pt-4 border-t border-stone-100 flex items-center justify-between gap-2">
+                    <div class="mt-5 pt-4 border-t flex items-center justify-between gap-2" style="border-color: var(--border-color);">
                       <button onclick="state.activeAlbumId='${escapeHtml(alb.id)}'; state.activeView='editor'; render();" class="flex-1 py-2 rounded-xl text-white text-xs font-medium whitespace-nowrap text-center shadow-sm hover:opacity-90 transition" style="background-color: var(--accent-color);">
                         จัดการ & เพิ่มรูป
                       </button>
-                      <button onclick="state.activeAlbumId='${escapeHtml(alb.id)}'; state.activeView='gallery'; render();" class="px-3 py-2 rounded-xl border border-stone-200 text-xs font-medium whitespace-nowrap hover:bg-stone-50 transition">
+                      <button onclick="state.activeAlbumId='${escapeHtml(alb.id)}'; state.activeView='gallery'; render();" class="px-3 py-2 rounded-xl border text-xs font-medium whitespace-nowrap hover:bg-stone-500/10 transition" style="border-color: var(--border-color);">
                         ดูหน้าลูกค้า
                       </button>
-                      <button onclick="deleteAlbum('${escapeHtml(alb.id)}')" title="ลบอัลบั้ม" class="p-2 rounded-xl text-stone-400 hover:text-red-600 hover:bg-red-50 transition shrink-0">
+                      <button onclick="deleteAlbum('${escapeHtml(alb.id)}')" title="ลบอัลบั้ม" class="p-2 rounded-xl opacity-65 hover:text-red-500 hover:bg-red-500/10 transition shrink-0">
                         🗑
                       </button>
                     </div>
@@ -2723,16 +2771,16 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 py-6">
           <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
             <div class="flex items-center gap-3 min-w-0">
-              <button onclick="state.activeView='dashboard'; render();" class="px-3 py-1.5 rounded-xl border border-stone-300 bg-white text-xs font-medium whitespace-nowrap shrink-0 hover:bg-stone-50">
+              <button onclick="state.activeView='dashboard'; render();" class="px-3 py-1.5 rounded-xl border text-xs font-medium whitespace-nowrap shrink-0 hover:bg-stone-500/10" style="background-color: var(--surface-color); border-color: var(--border-color);">
                 ← กลับหน้ารวมอัลบั้ม
               </button>
               <div class="min-w-0">
-                <h1 class="text-base sm:text-lg font-semibold text-stone-900 truncate">ปรับแต่งอัลบั้ม: ${escapeHtml(album.title)}</h1>
-                <p class="text-xs text-stone-500 truncate">${sb ? 'ซิงก์ข้อมูลลงฐานข้อมูล Cloud อัตโนมัติ' : 'บันทึกในเบราว์เซอร์อัตโนมัติ'}</p>
+                <h1 class="text-base sm:text-lg font-semibold truncate">ปรับแต่งอัลบั้ม: ${escapeHtml(album.title)}</h1>
+                <p class="text-xs opacity-65 truncate">${sb ? 'ซิงก์ข้อมูลลงฐานข้อมูล Cloud อัตโนมัติ' : 'บันทึกในเบราว์เซอร์อัตโนมัติ'}</p>
               </div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
-              <button onclick="ui.albumQrModalOpen=true; render();" class="px-3.5 py-2 rounded-xl border border-stone-300 bg-white text-xs font-medium whitespace-nowrap hover:bg-stone-50">
+              <button onclick="ui.albumQrModalOpen=true; render();" class="px-3.5 py-2 rounded-xl border text-xs font-medium whitespace-nowrap hover:bg-stone-500/10" style="background-color: var(--surface-color); border-color: var(--border-color);">
                 QR ส่งให้ลูกค้า
               </button>
               <button onclick="state.activeView='gallery'; render();" class="px-4 py-2 rounded-xl text-white text-xs font-medium whitespace-nowrap shadow-sm" style="background-color: var(--accent-color);">
@@ -2742,15 +2790,15 @@
           </div>
 
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div class="lg:col-span-7 min-w-0 bg-white rounded-3xl border border-stone-200/80 shadow-sm overflow-hidden">
-              <div class="scroll-x-bar flex border-b border-stone-200 bg-stone-50/70 px-1">
+            <div class="lg:col-span-7 min-w-0 rounded-3xl border shadow-sm overflow-hidden" style="background-color: var(--surface-color); border-color: var(--border-color);">
+              <div class="scroll-x-bar flex border-b px-1" style="border-color: var(--border-color);">
                 ${[
                   { id: 'general', label: '1. ข้อมูล & หน้าปก' },
                   { id: 'categories', label: `2. หมวดหมู่ (${album.categories.length})` },
                   { id: 'photos', label: `3. รูปภาพ (${album.photos.length})` },
                   { id: 'theme', label: '4. ธีมสี & ตาราง' }
                 ].map(tab => `
-                  <button onclick="ui.editorTab='${tab.id}'; render();" class="px-3.5 py-3.5 text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 border-b-2 transition ${ui.editorTab === tab.id ? 'border-stone-900 text-stone-900 bg-white' : 'border-transparent text-stone-500 hover:text-stone-800'}">
+                  <button onclick="ui.editorTab='${tab.id}'; render();" class="px-3.5 py-3.5 text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 border-b-2 transition ${ui.editorTab === tab.id ? 'opacity-100' : 'border-transparent opacity-65 hover:opacity-100'}" style="${ui.editorTab === tab.id ? 'border-color: var(--accent-color);' : ''}">
                     ${tab.label}
                   </button>
                 `).join('')}
@@ -2759,81 +2807,81 @@
               <div class="p-5 sm:p-7 space-y-5">
                 ${ui.editorTab === 'general' ? `
                   <div>
-                    <label class="block text-xs font-semibold text-stone-700 mb-1.5">ชื่ออัลบั้ม / ชื่องาน</label>
-                    <input type="text" value="${escapeHtml(album.title)}" oninput="updateAlbumField('title', this.value, true)" class="w-full px-4 py-2.5 rounded-xl border border-stone-300 text-sm focus:outline-none focus:border-stone-800" />
+                    <label class="block text-xs font-semibold opacity-80 mb-1.5">ชื่ออัลบั้ม / ชื่องาน</label>
+                    <input type="text" value="${escapeHtml(album.title)}" oninput="updateAlbumField('title', this.value, true)" class="w-full px-4 py-2.5 rounded-xl border text-sm focus:outline-none" style="background-color: var(--bg-color); border-color: var(--border-color);" />
                   </div>
 
                   <div>
-                    <label class="block text-xs font-semibold text-stone-700 mb-1.5">วันที่และสถานที่จัดงาน</label>
-                    <input type="text" value="${escapeHtml(album.dateLocation)}" oninput="updateAlbumField('dateLocation', this.value, true)" class="w-full px-4 py-2.5 rounded-xl border border-stone-300 text-sm focus:outline-none focus:border-stone-800" />
+                    <label class="block text-xs font-semibold opacity-80 mb-1.5">วันที่และสถานที่จัดงาน</label>
+                    <input type="text" value="${escapeHtml(album.dateLocation)}" oninput="updateAlbumField('dateLocation', this.value, true)" class="w-full px-4 py-2.5 rounded-xl border text-sm focus:outline-none" style="background-color: var(--bg-color); border-color: var(--border-color);" />
                   </div>
 
                   <div>
-                    <label class="block text-xs font-semibold text-stone-700 mb-1.5">ข้อความต้อนรับลูกค้า</label>
-                    <textarea rows="2" oninput="updateAlbumField('welcomeText', this.value, true)" class="w-full px-4 py-2.5 rounded-xl border border-stone-300 text-sm focus:outline-none focus:border-stone-800">${escapeHtml(album.welcomeText)}</textarea>
+                    <label class="block text-xs font-semibold opacity-80 mb-1.5">ข้อความต้อนรับลูกค้า</label>
+                    <textarea rows="2" oninput="updateAlbumField('welcomeText', this.value, true)" class="w-full px-4 py-2.5 rounded-xl border text-sm focus:outline-none" style="background-color: var(--bg-color); border-color: var(--border-color);">${escapeHtml(album.welcomeText)}</textarea>
                   </div>
 
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label class="block text-xs font-semibold text-stone-700 mb-1.5">ชื่อปุ่มกดถูกใจ</label>
-                      <input type="text" value="${escapeHtml(album.favoriteBtnText || 'รูปที่ถูกใจ')}" oninput="updateAlbumField('favoriteBtnText', this.value, true)" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm" />
+                      <label class="block text-xs font-semibold opacity-80 mb-1.5">ชื่อปุ่มกดถูกใจ</label>
+                      <input type="text" value="${escapeHtml(album.favoriteBtnText || 'รูปที่ถูกใจ')}" oninput="updateAlbumField('favoriteBtnText', this.value, true)" class="w-full px-3.5 py-2 rounded-xl border text-sm" style="background-color: var(--bg-color); border-color: var(--border-color);" />
                     </div>
                     <div>
-                      <label class="block text-xs font-semibold text-stone-700 mb-1.5">รหัสผ่านเข้าชมอัลบั้ม (เว้นว่าง = เปิดสาธารณะ)</label>
-                      <input type="text" placeholder="เช่น 1234" value="${escapeHtml(album.pinCode || '')}" oninput="updateAlbumField('pinCode', this.value, true)" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm" />
+                      <label class="block text-xs font-semibold opacity-80 mb-1.5">รหัสผ่านเข้าชมอัลบั้ม (เว้นว่าง = เปิดสาธารณะ)</label>
+                      <input type="text" placeholder="เช่น 1234" value="${escapeHtml(album.pinCode || '')}" oninput="updateAlbumField('pinCode', this.value, true)" class="w-full px-3.5 py-2 rounded-xl border text-sm" style="background-color: var(--bg-color); border-color: var(--border-color);" />
                     </div>
                   </div>
                   
-                  <div class="flex items-center justify-between p-4 rounded-2xl bg-stone-50 border border-stone-200 gap-3">
+                  <div class="flex items-center justify-between p-4 rounded-2xl border gap-3" style="background-color: var(--bg-color); border-color: var(--border-color);">
                     <div class="min-w-0">
-                      <div class="text-sm font-semibold text-stone-900">แสดงแถบสรุปและปุ่มคัดลอกรูปที่กดถูกใจ</div>
-                      <p class="text-xs text-stone-500 mt-0.5">เปิดหรือปิดแถบ "คุณกดถูกใจเลือกภาพไว้แล้ว X รูป" ด้านบนแกลเลอรี</p>
+                      <div class="text-sm font-semibold">แสดงแถบสรุปและปุ่มคัดลอกรูปที่กดถูกใจ</div>
+                      <p class="text-xs opacity-65 mt-0.5">เปิดหรือปิดแถบ "คุณกดถูกใจเลือกภาพไว้แล้ว X รูป" ด้านบนแกลเลอรี</p>
                     </div>
                     <label class="relative inline-flex items-center cursor-pointer shrink-0">
                       <input type="checkbox" ${album.showFavoriteSummary !== false ? 'checked' : ''} onchange="updateAlbumField('showFavoriteSummary', this.checked)" class="sr-only peer">
-                      <div class="w-11 h-6 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-stone-900"></div>
+                      <div class="w-11 h-6 bg-stone-500/30 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all" style="background-color: var(--accent-color);"></div>
                     </label>
                   </div>
 
-                  <div class="pt-2 border-t border-stone-100">
-                    <label class="block text-xs font-semibold text-stone-700 mb-1.5">รูปภาพหน้าปก (ลิงก์รูป JPG หรืออัปโหลดไฟล์ .JPG)</label>
+                  <div class="pt-2 border-t" style="border-color: var(--border-color);">
+                    <label class="block text-xs font-semibold opacity-80 mb-1.5">รูปภาพหน้าปก (ลิงก์รูป JPG หรืออัปโหลดไฟล์ .JPG)</label>
                     <div class="flex flex-col sm:flex-row gap-2">
-                      <input type="text" value="${escapeHtml(album.coverUrl)}" onchange="updateAlbumField('coverUrl', this.value)" class="flex-1 px-3.5 py-2 rounded-xl border border-stone-300 text-xs" placeholder="https://..." />
-                      <label class="px-4 py-2 rounded-xl bg-stone-900 text-white text-xs font-medium cursor-pointer text-center hover:bg-stone-800 shrink-0">
+                      <input type="text" value="${escapeHtml(album.coverUrl)}" onchange="updateAlbumField('coverUrl', this.value)" class="flex-1 px-3.5 py-2 rounded-xl border text-xs" style="background-color: var(--bg-color); border-color: var(--border-color);" placeholder="https://..." />
+                      <label class="px-4 py-2 rounded-xl text-white text-xs font-medium cursor-pointer text-center hover:opacity-90 shrink-0" style="background-color: var(--accent-color);">
                         อัปโหลดหน้าปก (.JPG)
                         <input type="file" accept=".jpg,.jpeg,image/jpeg" onchange="handleLocalImageUpload(event, 'cover')" class="hidden" />
                       </label>
                     </div>
                     <div class="mt-3">
-                      <label class="flex justify-between text-xs text-stone-600 mb-1">
+                      <label class="flex justify-between text-xs opacity-75 mb-1">
                         <span>ความเข้มเงาทับหน้าปก (ให้อ่านตัวหนังสือชัด)</span>
                         <span>${album.coverOverlay || 40}%</span>
                       </label>
-                      <input type="range" min="10" max="75" value="${album.coverOverlay || 40}" oninput="updateAlbumField('coverOverlay', Number(this.value))" class="w-full accent-stone-800" />
+                      <input type="range" min="10" max="75" value="${album.coverOverlay || 40}" oninput="updateAlbumField('coverOverlay', Number(this.value))" class="w-full" />
                     </div>
                   </div>
                 ` : ''}
 
                 ${ui.editorTab === 'categories' ? `
-                  <div class="flex items-center justify-between p-4 rounded-2xl bg-stone-50 border border-stone-200 gap-3">
+                  <div class="flex items-center justify-between p-4 rounded-2xl border gap-3" style="background-color: var(--bg-color); border-color: var(--border-color);">
                     <div class="min-w-0">
-                      <div class="text-sm font-semibold text-stone-900">แสดงแถบหมวดหมู่ให้ลูกค้าเลือกกรอง</div>
-                      <p class="text-xs text-stone-500 mt-0.5">หากปิดไว้ หน้าลูกค้าจะแสดงรูปทั้งหมดรวมกันแบบคลีนๆ</p>
+                      <div class="text-sm font-semibold">แสดงแถบหมวดหมู่ให้ลูกค้าเลือกกรอง</div>
+                      <p class="text-xs opacity-65 mt-0.5">หากปิดไว้ หน้าลูกค้าจะแสดงรูปทั้งหมดรวมกันแบบคลีนๆ</p>
                     </div>
                     <label class="relative inline-flex items-center cursor-pointer shrink-0">
                       <input type="checkbox" ${album.showCategories ? 'checked' : ''} onchange="updateAlbumField('showCategories', this.checked)" class="sr-only peer">
-                      <div class="w-11 h-6 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-stone-900"></div>
+                      <div class="w-11 h-6 bg-stone-500/30 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all" style="background-color: var(--accent-color);"></div>
                     </label>
                   </div>
 
-                  <div class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80 space-y-2.5">
+                  <div class="p-4 rounded-2xl border space-y-2.5" style="background-color: var(--bg-color); border-color: var(--border-color);">
                     <div class="flex items-center justify-between gap-2">
-                      <span class="text-xs font-semibold text-stone-800">จัดชุดหัวข้ออัตโนมัติตามประเภทงาน</span>
-                      <span class="text-[11px] text-stone-500">คลิกเพื่อเติมหมวดหมู่ทันที</span>
+                      <span class="text-xs font-semibold">จัดชุดหัวข้ออัตโนมัติตามประเภทงาน</span>
+                      <span class="text-[11px] opacity-65">คลิกเพื่อเติมหมวดหมู่ทันที</span>
                     </div>
                     <div class="flex flex-wrap gap-1.5">
                       ${Object.entries(ui.categoryPresets).map(([key, p]) => `
-                        <button type="button" onclick="applyCategoryPreset('${key}', 'append')" class="px-3 py-1.5 rounded-full bg-white border border-stone-300 text-xs font-medium text-stone-700 hover:border-stone-900 hover:text-stone-900 transition">
+                        <button type="button" onclick="applyCategoryPreset('${key}', 'append')" class="px-3 py-1.5 rounded-full border text-xs font-medium hover:opacity-90 transition" style="background-color: var(--surface-color); border-color: var(--border-color);">
                           + ${escapeHtml(p.label)}
                         </button>
                       `).join('')}
@@ -2843,8 +2891,8 @@
                   <div>
                     <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                       <div>
-                        <label class="block text-xs font-semibold text-stone-700">รายชื่อหมวดหมู่ & ผูกโฟลเดอร์ Google Drive แยกแต่ละหัวข้อ</label>
-                        <p class="text-[11px] text-stone-500">วางลิงก์โฟลเดอร์ Drive ของแต่ละช่วงงานไว้ใต้หัวข้อนั้นๆ ระบบจะดึงภาพลงหมวดหมู่นั้นให้อัตโนมัติ</p>
+                        <label class="block text-xs font-semibold opacity-80">รายชื่อหมวดหมู่ & ผูกโฟลเดอร์ Google Drive แยกแต่ละหัวข้อ</label>
+                        <p class="text-[11px] opacity-65">วางลิงก์โฟลเดอร์ Drive ของแต่ละช่วงงานไว้ใต้หัวข้อนั้นๆ ระบบจะดึงภาพลงหมวดหมู่นั้นให้อัตโนมัติ</p>
                       </div>
                       ${mappedCount > 0 ? `
                         <button type="button" onclick="syncGoogleDriveFolderNow(false)" class="px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-xs font-medium hover:bg-emerald-800 shrink-0">
@@ -2858,21 +2906,21 @@
                         const photoCount = album.photos.filter(p => p.category === cat).length;
                         const mappedFid = (album.categoryFolders && album.categoryFolders[cat]) ? album.categoryFolders[cat] : '';
                         return `
-                          <div class="p-3 rounded-2xl border ${mappedFid ? 'border-emerald-300 bg-emerald-50/30' : 'border-stone-200 bg-stone-50/40'} space-y-2">
+                          <div class="p-3 rounded-2xl border space-y-2" style="background-color: var(--bg-color); border-color: ${mappedFid ? '#10b981' : 'var(--border-color)'};">
                             <div class="flex items-center gap-1.5">
                               <div class="flex flex-col shrink-0">
-                                <button type="button" onclick="moveCategory(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="px-1.5 py-0.5 text-[10px] rounded border border-stone-200 bg-white hover:bg-stone-100 disabled:opacity-30">▲</button>
-                                <button type="button" onclick="moveCategory(${idx}, 1)" ${idx === album.categories.length - 1 ? 'disabled' : ''} class="px-1.5 py-0.5 text-[10px] rounded border border-stone-200 bg-white hover:bg-stone-100 disabled:opacity-30 mt-0.5">▼</button>
+                                <button type="button" onclick="moveCategory(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="px-1.5 py-0.5 text-[10px] rounded border disabled:opacity-30" style="background-color: var(--surface-color); border-color: var(--border-color);">▲</button>
+                                <button type="button" onclick="moveCategory(${idx}, 1)" ${idx === album.categories.length - 1 ? 'disabled' : ''} class="px-1.5 py-0.5 text-[10px] rounded border disabled:opacity-30 mt-0.5" style="background-color: var(--surface-color); border-color: var(--border-color);">▼</button>
                               </div>
                               <div class="relative flex-1 min-w-0">
-                                <input type="text" value="${escapeHtml(cat)}" onchange="renameCategory(${idx}, this.value)" class="w-full pl-3.5 pr-16 py-2 rounded-xl border border-stone-300 bg-white text-sm font-medium" />
-                                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-stone-400">${photoCount} รูป</span>
+                                <input type="text" value="${escapeHtml(cat)}" onchange="renameCategory(${idx}, this.value)" class="w-full pl-3.5 pr-16 py-2 rounded-xl border text-sm font-medium" style="background-color: var(--surface-color); border-color: var(--border-color);" />
+                                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] opacity-60">${photoCount} รูป</span>
                               </div>
-                              <button type="button" onclick="removeCategory(${idx})" class="px-3 py-2 rounded-xl text-xs text-red-600 bg-white hover:bg-red-50 border border-red-200 shrink-0">ลบ</button>
+                              <button type="button" onclick="removeCategory(${idx})" class="px-3 py-2 rounded-xl text-xs text-red-500 hover:bg-red-500/10 border shrink-0" style="background-color: var(--surface-color); border-color: var(--border-color);">ลบ</button>
                             </div>
 
                             <div class="flex items-center gap-2 pl-7">
-                              <span class="text-[11px] font-medium ${mappedFid ? 'text-emerald-700' : 'text-stone-400'} shrink-0">
+                              <span class="text-[11px] font-medium ${mappedFid ? 'text-emerald-600' : 'opacity-60'} shrink-0">
                                 ${mappedFid ? '● Drive:' : '📁 Drive:'}
                               </span>
                               <input
@@ -2881,10 +2929,11 @@
                                 value="${mappedFid ? 'https://drive.google.com/drive/folders/' + escapeHtml(mappedFid) : ''}"
                                 onchange="setCategoryDriveFolderFromInput(this)"
                                 placeholder="วางลิงก์โฟลเดอร์ Drive เฉพาะหมวดนี้ (ถ้ามี)..."
-                                class="flex-1 min-w-0 px-3 py-1.5 rounded-lg border ${mappedFid ? 'border-emerald-300 bg-white text-emerald-950' : 'border-stone-200 bg-white text-stone-700'} text-xs font-mono focus:outline-none"
+                                class="flex-1 min-w-0 px-3 py-1.5 rounded-lg border text-xs font-mono focus:outline-none"
+                                style="background-color: var(--surface-color); border-color: var(--border-color);"
                               />
                               ${mappedFid ? `
-                                <button type="button" data-cat-idx="${idx}" onclick="clearCategoryDriveFolderByIdx(this)" title="ยกเลิกการผูกโฟลเดอร์" class="px-2 py-1 text-[11px] text-stone-400 hover:text-red-600 shrink-0">
+                                <button type="button" data-cat-idx="${idx}" onclick="clearCategoryDriveFolderByIdx(this)" title="ยกเลิกการผูกโฟลเดอร์" class="px-2 py-1 text-[11px] opacity-60 hover:text-red-500 shrink-0">
                                   ✕
                                 </button>
                               ` : ''}
@@ -2895,12 +2944,12 @@
                     </div>
 
                     <div class="flex flex-col sm:flex-row gap-2">
-                      <input id="new-cat-input" type="text" placeholder="พิมพ์ชื่อหมวดหมู่ใหม่ เช่น พรีเวดดิ้ง, After Party..." class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" onkeydown="if(event.key==='Enter'){ event.preventDefault(); addCategory(); }" />
+                      <input id="new-cat-input" type="text" placeholder="พิมพ์ชื่อหมวดหมู่ใหม่ เช่น พรีเวดดิ้ง, After Party..." class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border text-sm" style="background-color: var(--bg-color); border-color: var(--border-color);" onkeydown="if(event.key==='Enter'){ event.preventDefault(); addCategory(); }" />
                       <div class="flex gap-2 shrink-0">
-                        <button type="button" onclick="suggestSmartCategory()" class="px-3.5 py-2.5 rounded-xl border border-stone-300 bg-stone-50 hover:bg-stone-100 text-stone-800 text-xs font-medium whitespace-nowrap">
+                        <button type="button" onclick="suggestSmartCategory()" class="px-3.5 py-2.5 rounded-xl border text-xs font-medium whitespace-nowrap hover:bg-stone-500/10" style="background-color: var(--bg-color); border-color: var(--border-color);">
                           ✨ คิดชื่อให้
                         </button>
-                        <button type="button" onclick="addCategory()" class="px-4 py-2.5 rounded-xl bg-stone-900 text-white text-xs font-medium hover:bg-stone-800 whitespace-nowrap">
+                        <button type="button" onclick="addCategory()" class="px-4 py-2.5 rounded-xl text-white text-xs font-medium hover:opacity-90 whitespace-nowrap" style="background-color: var(--accent-color);">
                           + เพิ่มหมวดหมู่
                         </button>
                       </div>
@@ -2908,11 +2957,11 @@
                   </div>
 
                   ${ui.deletedCategoryHistory.length > 0 ? `
-                    <div class="p-3.5 rounded-2xl bg-stone-50 border border-dashed border-stone-300">
-                      <div class="text-[11px] font-semibold text-stone-600 mb-2">หมวดหมู่ที่เพิ่งลบ (คลิกเพื่อกู้คืนกลับเข้าอัลบั้ม):</div>
+                    <div class="p-3.5 rounded-2xl border border-dashed" style="background-color: var(--bg-color); border-color: var(--border-color);">
+                      <div class="text-[11px] font-semibold opacity-75 mb-2">หมวดหมู่ที่เพิ่งลบ (คลิกเพื่อกู้คืนกลับเข้าอัลบั้ม):</div>
                       <div class="flex flex-wrap gap-1.5">
                         ${ui.deletedCategoryHistory.map((item, dIdx) => `
-                          <button type="button" onclick="restoreDeletedCategoryByIdx(${dIdx})" class="px-3 py-1 rounded-full bg-white border border-stone-300 text-xs text-stone-700 hover:bg-stone-900 hover:text-white transition flex items-center gap-1">
+                          <button type="button" onclick="restoreDeletedCategoryByIdx(${dIdx})" class="px-3 py-1 rounded-full border text-xs hover:opacity-90 transition flex items-center gap-1" style="background-color: var(--surface-color); border-color: var(--border-color);">
                             <span>↩</span>
                             <span>${escapeHtml(item.name)}</span>
                           </button>
@@ -2923,11 +2972,11 @@
                 ` : ''}
 
                 ${ui.editorTab === 'photos' ? `
-                  <div class="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200 space-y-3">
+                  <div class="p-4 rounded-2xl border space-y-3" style="background-color: var(--bg-color); border-color: var(--border-color);">
                     <div class="flex items-center justify-between gap-2">
                       <div class="min-w-0">
-                        <div class="text-sm font-semibold text-emerald-950">ซิงก์โฟลเดอร์ Google Drive อัตโนมัติ (ทุก 10 วินาที)</div>
-                        <p class="text-[11px] text-emerald-800">
+                        <div class="text-sm font-semibold">ซิงก์โฟลเดอร์ Google Drive อัตโนมัติ (ทุก 10 วินาที)</div>
+                        <p class="text-[11px] opacity-70">
                           ${mappedCount > 0
                             ? `กำลังผูกโฟลเดอร์แยกตามหมวดหมู่ไว้ ${mappedCount} หัวข้อ (ตั้งค่าในแท็บ 2)`
                             : 'วางลิงก์โฟลเดอร์หลักของงาน (รองรับโฟลเดอร์ย่อยที่ชื่อตรงกับหมวดหมู่) หรือไปผูกแยกทีละหมวดในแท็บ 2'}
@@ -2935,7 +2984,7 @@
                       </div>
                       <label class="relative inline-flex items-center cursor-pointer shrink-0">
                         <input type="checkbox" ${album.autoSyncDrive ? 'checked' : ''} onchange="updateAlbumField('autoSyncDrive', this.checked); if(this.checked) syncGoogleDriveFolderNow(false);" class="sr-only peer">
-                        <div class="w-11 h-6 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                        <div class="w-11 h-6 bg-stone-500/30 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all" style="background-color: var(--accent-color);"></div>
                       </label>
                     </div>
                     <div class="flex flex-col sm:flex-row gap-2">
@@ -2944,21 +2993,22 @@
                         value="${album.driveFolderId ? 'https://drive.google.com/drive/folders/' + escapeHtml(album.driveFolderId) : ''}"
                         onchange="const fid = extractDriveFolderId(this.value); updateAlbumField('driveFolderId', fid); if(fid) syncGoogleDriveFolderNow(false);"
                         placeholder="วางลิงก์โฟลเดอร์หลัก (ถ้ามี) เช่น https://drive.google.com/drive/folders/1AbCdEf..."
-                        class="flex-1 min-w-0 px-3.5 py-2 rounded-xl border border-emerald-300 bg-white text-xs font-mono"
+                        class="flex-1 min-w-0 px-3.5 py-2 rounded-xl border text-xs font-mono"
+                        style="background-color: var(--surface-color); border-color: var(--border-color);"
                       />
-                      <button type="button" onclick="syncGoogleDriveFolderNow(false)" class="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-medium hover:bg-emerald-800 shrink-0">
+                      <button type="button" onclick="syncGoogleDriveFolderNow(false)" class="px-4 py-2 rounded-xl text-white text-xs font-medium hover:opacity-90 shrink-0" style="background-color: var(--accent-color);">
                         เช็กภาพใหม่ตอนนี้
                       </button>
                     </div>
                   </div>
 
-                  <div class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80">
+                  <div class="p-4 rounded-2xl border" style="background-color: var(--bg-color); border-color: var(--border-color);">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
                       <div>
-                        <div class="text-xs font-semibold text-stone-900">เลือกขนาดความละเอียดไฟล์ JPG ตอนนำเข้า</div>
-                        <p class="text-[11px] text-stone-600">รองรับเฉพาะไฟล์ <strong>.JPG / .JPEG</strong> เท่านั้น</p>
+                        <div class="text-xs font-semibold">เลือกขนาดความละเอียดไฟล์ JPG ตอนนำเข้า</div>
+                        <p class="text-[11px] opacity-70">รองรับเฉพาะไฟล์ <strong>.JPG / .JPEG</strong> เท่านั้น</p>
                       </div>
-                      <select onchange="ui.uploadResolution=this.value; render();" class="px-3 py-2 rounded-xl border border-stone-300 bg-white text-xs font-medium text-stone-900">
+                      <select onchange="ui.uploadResolution=this.value; render();" class="px-3 py-2 rounded-xl border text-xs font-medium" style="background-color: var(--surface-color); border-color: var(--border-color);">
                         <option value="full" ${ui.uploadResolution === 'full' ? 'selected' : ''}>ไฟล์เต็ม (Original — ไม่บีบอัด)</option>
                         <option value="2048" ${ui.uploadResolution === '2048' ? 'selected' : ''}>2048px (High Res — แนะนำ)</option>
                         <option value="1600" ${ui.uploadResolution === '1600' ? 'selected' : ''}>1600px (Web Standard)</option>
@@ -2967,47 +3017,48 @@
                     </div>
                   </div>
 
-                  <div class="p-4 rounded-2xl bg-stone-50 border border-stone-200 space-y-3">
+                  <div class="p-4 rounded-2xl border space-y-3" style="background-color: var(--bg-color); border-color: var(--border-color);">
                     <div class="flex items-center justify-between gap-2">
-                      <div class="text-sm font-semibold text-stone-900">นำเข้ารูปจาก Google Drive (วางลิงก์แชร์รายรูป)</div>
-                      <span class="text-[11px] text-stone-500">ตั้งแชร์แบบ "ทุกคนที่มีลิงก์"</span>
+                      <div class="text-sm font-semibold">นำเข้ารูปจาก Google Drive (วางลิงก์แชร์รายรูป)</div>
+                      <span class="text-[11px] opacity-65">ตั้งแชร์แบบ "ทุกคนที่มีลิงก์"</span>
                     </div>
                     <textarea
                       rows="3"
                       oninput="ui.driveInputText=this.value"
                       placeholder="วางลิงก์ไฟล์รูปจาก Google Drive 1 ลิงก์ต่อ 1 บรรทัด เช่น&#10;https://drive.google.com/file/d/1A2B3C4D5E6F7G8H9I0J.../view?usp=sharing"
-                      class="w-full p-3 rounded-xl border border-stone-300 text-xs font-mono bg-white focus:outline-none"
+                      class="w-full p-3 rounded-xl border text-xs font-mono focus:outline-none"
+                      style="background-color: var(--surface-color); border-color: var(--border-color);"
                     >${escapeHtml(ui.driveInputText)}</textarea>
 
                     <div class="flex flex-wrap items-center justify-between gap-2">
                       <div class="flex items-center gap-2">
-                        <span class="text-xs text-stone-600">ลงหมวดหมู่:</span>
-                        <select onchange="ui.driveTargetCategory=this.value" class="px-3 py-1.5 rounded-lg border border-stone-300 bg-white text-xs">
+                        <span class="text-xs opacity-75">ลงหมวดหมู่:</span>
+                        <select onchange="ui.driveTargetCategory=this.value" class="px-3 py-1.5 rounded-lg border text-xs" style="background-color: var(--surface-color); border-color: var(--border-color);">
                           ${album.categories.map(c => `<option value="${escapeHtml(c)}" ${ui.driveTargetCategory === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
                         </select>
                       </div>
                       <div class="flex flex-wrap items-center gap-2">
-                        <label class="px-3.5 py-2 rounded-xl border border-stone-300 bg-white text-xs font-medium cursor-pointer hover:bg-stone-100">
+                        <label class="px-3.5 py-2 rounded-xl border text-xs font-medium cursor-pointer hover:bg-stone-500/10" style="background-color: var(--surface-color); border-color: var(--border-color);">
                           + เลือกไฟล์ .JPG จากเครื่อง
                           <input type="file" accept=".jpg,.jpeg,image/jpeg" multiple onchange="handleLocalImageUpload(event, 'photos')" class="hidden" />
                         </label>
-                        <button onclick="parseDriveLinks()" class="px-4 py-2 rounded-xl bg-stone-900 text-white text-xs font-medium hover:bg-stone-800">
+                        <button onclick="parseDriveLinks()" class="px-4 py-2 rounded-xl text-white text-xs font-medium hover:opacity-90" style="background-color: var(--accent-color);">
                           ดึงพรีวิวจาก Drive
                         </button>
                       </div>
                     </div>
 
                     ${ui.drivePreviewList.length > 0 ? `
-                      <div class="pt-3 border-t border-stone-200">
+                      <div class="pt-3 border-t" style="border-color: var(--border-color);">
                         <div class="flex items-center justify-between mb-2">
-                          <span class="text-xs font-semibold text-emerald-700">พบ ${ui.drivePreviewList.length} รูปภาพพร้อมนำเข้า</span>
+                          <span class="text-xs font-semibold text-emerald-600">พบ ${ui.drivePreviewList.length} รูปภาพพร้อมนำเข้า</span>
                           <button onclick="importDrivePreviews()" class="px-4 py-1.5 rounded-full bg-emerald-600 text-white text-xs font-medium shadow-sm hover:bg-emerald-700">
                             ยืนยันนำเข้าทั้งหมดเข้าอัลบั้ม
                           </button>
                         </div>
                         <div class="grid grid-cols-4 sm:grid-cols-6 gap-2">
                           ${ui.drivePreviewList.map(item => `
-                            <div class="aspect-square rounded-lg overflow-hidden bg-stone-200 border">
+                            <div class="aspect-square rounded-lg overflow-hidden border" style="border-color: var(--border-color);">
                               <img src="${escapeHtml(item.url)}" onerror="this.onerror=null;this.src='${escapeHtml(item.fallbackUrl)}';" class="w-full h-full object-cover" />
                             </div>
                           `).join('')}
@@ -3018,15 +3069,15 @@
 
                   <div class="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
                     ${album.photos.map(p => `
-                      <div class="flex items-center gap-3 p-2.5 rounded-2xl border border-stone-200 bg-white">
-                        <img src="${escapeHtml(p.url)}" onerror="${p.fallbackUrl ? `this.onerror=null;this.src='${escapeHtml(p.fallbackUrl)}';` : ''}" class="w-14 h-14 rounded-xl object-cover shrink-0 bg-stone-100" />
+                      <div class="flex items-center gap-3 p-2.5 rounded-2xl border" style="background-color: var(--bg-color); border-color: var(--border-color);">
+                        <img src="${escapeHtml(p.url)}" onerror="${p.fallbackUrl ? `this.onerror=null;this.src='${escapeHtml(p.fallbackUrl)}';` : ''}" class="w-14 h-14 rounded-xl object-cover shrink-0" />
                         <div class="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <input type="text" value="${escapeHtml(p.caption)}" placeholder="คำบรรยายภาพ" onchange="updatePhotoField('${escapeHtml(p.id)}', 'caption', this.value)" class="px-2.5 py-1.5 rounded-lg border border-stone-200 text-xs" />
-                          <select onchange="updatePhotoField('${escapeHtml(p.id)}', 'category', this.value)" class="px-2.5 py-1.5 rounded-lg border border-stone-200 text-xs bg-white">
+                          <input type="text" value="${escapeHtml(p.caption)}" placeholder="คำบรรยายภาพ" onchange="updatePhotoField('${escapeHtml(p.id)}', 'caption', this.value)" class="px-2.5 py-1.5 rounded-lg border text-xs" style="background-color: var(--surface-color); border-color: var(--border-color);" />
+                          <select onchange="updatePhotoField('${escapeHtml(p.id)}', 'category', this.value)" class="px-2.5 py-1.5 rounded-lg border text-xs" style="background-color: var(--surface-color); border-color: var(--border-color);">
                             ${album.categories.map(c => `<option value="${escapeHtml(c)}" ${p.category === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
                           </select>
                         </div>
-                        <button onclick="deletePhoto('${escapeHtml(p.id)}')" class="p-2 text-stone-400 hover:text-red-600 text-xs shrink-0">ลบ</button>
+                        <button onclick="deletePhoto('${escapeHtml(p.id)}')" class="p-2 opacity-65 hover:text-red-500 text-xs shrink-0">ลบ</button>
                       </div>
                     `).join('')}
                   </div>
@@ -3034,12 +3085,12 @@
 
                 ${ui.editorTab === 'theme' ? `
                   <div>
-                    <label class="block text-xs font-semibold text-stone-700 mb-2">โทนสีสำเร็จรูป (Presets)</label>
+                    <label class="block text-xs font-semibold opacity-80 mb-2">โทนสีสำเร็จรูป (Presets)</label>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       ${Object.entries(THEME_PRESETS).map(([key, p]) => `
-                        <button onclick="applyPresetTheme('${key}')" class="p-3 rounded-2xl border text-left flex items-center gap-3 min-w-0 transition ${t.preset === key ? 'border-stone-900 ring-1 ring-stone-900' : 'border-stone-200 hover:bg-stone-50'}">
+                        <button onclick="applyPresetTheme('${key}')" class="p-3 rounded-2xl border text-left flex items-center gap-3 min-w-0 transition ${t.preset === key ? 'ring-1' : 'hover:bg-stone-500/10'}" style="background-color: var(--bg-color); border-color: ${t.preset === key ? 'var(--accent-color)' : 'var(--border-color)'};">
                           <span class="w-7 h-7 rounded-full border shrink-0" style="background-color: ${p.bgColor}; border-color: ${p.accentColor};"></span>
-                          <span class="text-xs font-medium text-stone-800 truncate">${p.name}</span>
+                          <span class="text-xs font-medium truncate">${p.name}</span>
                         </button>
                       `).join('')}
                     </div>
@@ -3047,39 +3098,39 @@
 
                   <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
                     <div>
-                      <label class="block text-[11px] font-medium text-stone-600 mb-1">สีพื้นหลัง</label>
-                      <input type="color" value="${t.bgColor}" onchange="updateAlbumTheme('bgColor', this.value)" class="w-full h-10 rounded-lg cursor-pointer border border-stone-200" />
+                      <label class="block text-[11px] font-medium opacity-75 mb-1">สีพื้นหลัง</label>
+                      <input type="color" value="${t.bgColor}" onchange="updateAlbumTheme('bgColor', this.value)" class="w-full h-10 rounded-lg cursor-pointer border" style="border-color: var(--border-color);" />
                     </div>
                     <div>
-                      <label class="block text-[11px] font-medium text-stone-600 mb-1">สีการ์ด/พื้นผิว</label>
-                      <input type="color" value="${t.surfaceColor}" onchange="updateAlbumTheme('surfaceColor', this.value)" class="w-full h-10 rounded-lg cursor-pointer border border-stone-200" />
+                      <label class="block text-[11px] font-medium opacity-75 mb-1">สีการ์ด/พื้นผิว</label>
+                      <input type="color" value="${t.surfaceColor}" onchange="updateAlbumTheme('surfaceColor', this.value)" class="w-full h-10 rounded-lg cursor-pointer border" style="border-color: var(--border-color);" />
                     </div>
                     <div>
-                      <label class="block text-[11px] font-medium text-stone-600 mb-1">สีตัวอักษร</label>
-                      <input type="color" value="${t.textColor}" onchange="updateAlbumTheme('textColor', this.value)" class="w-full h-10 rounded-lg cursor-pointer border border-stone-200" />
+                      <label class="block text-[11px] font-medium opacity-75 mb-1">สีตัวอักษร</label>
+                      <input type="color" value="${t.textColor}" onchange="updateAlbumTheme('textColor', this.value)" class="w-full h-10 rounded-lg cursor-pointer border" style="border-color: var(--border-color);" />
                     </div>
                     <div>
-                      <label class="block text-[11px] font-medium text-stone-600 mb-1">สีปุ่ม/ไฮไลต์</label>
-                      <input type="color" value="${t.accentColor}" onchange="updateAlbumTheme('accentColor', this.value)" class="w-full h-10 rounded-lg cursor-pointer border border-stone-200" />
+                      <label class="block text-[11px] font-medium opacity-75 mb-1">สีปุ่ม/ไฮไลต์</label>
+                      <input type="color" value="${t.accentColor}" onchange="updateAlbumTheme('accentColor', this.value)" class="w-full h-10 rounded-lg cursor-pointer border" style="border-color: var(--border-color);" />
                     </div>
                   </div>
 
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-stone-100">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t" style="border-color: var(--border-color);">
                     <div>
-                      <label class="block text-xs font-semibold text-stone-700 mb-1.5">ตารางการโชว์ภาพบนคอมพิวเตอร์ (3 / 4 / 6 / 8)</label>
+                      <label class="block text-xs font-semibold opacity-80 mb-1.5">ตารางการโชว์ภาพบนคอมพิวเตอร์ (3 / 4 / 6 / 8)</label>
                       <div class="grid grid-cols-4 gap-1.5">
                         ${[3, 4, 6, 8].map(n => `
-                          <button type="button" onclick="updateAlbumTheme('desktopCols', ${n})" class="py-2 rounded-xl border text-xs font-semibold transition ${Number(t.desktopCols) === n ? 'bg-stone-900 text-white border-stone-900' : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-50'}">
+                          <button type="button" onclick="updateAlbumTheme('desktopCols', ${n})" class="py-2 rounded-xl border text-xs font-semibold transition ${Number(t.desktopCols) === n ? 'text-white' : 'hover:bg-stone-500/10'}" style="${Number(t.desktopCols) === n ? 'background-color: var(--accent-color); border-color: var(--accent-color);' : 'background-color: var(--bg-color); border-color: var(--border-color);'}">
                             ${n} แถว
                           </button>
                         `).join('')}
                       </div>
                     </div>
                     <div>
-                      <label class="block text-xs font-semibold text-stone-700 mb-1.5">ตารางการโชว์ภาพบนมือถือ (1 / 2 / 3 / 4)</label>
+                      <label class="block text-xs font-semibold opacity-80 mb-1.5">ตารางการโชว์ภาพบนมือถือ (1 / 2 / 3 / 4)</label>
                       <div class="grid grid-cols-4 gap-1.5">
                         ${[1, 2, 3, 4].map(n => `
-                          <button type="button" onclick="updateAlbumTheme('mobileCols', ${n})" class="py-2 rounded-xl border text-xs font-semibold transition ${Number(t.mobileCols) === n ? 'bg-stone-900 text-white border-stone-900' : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-50'}">
+                          <button type="button" onclick="updateAlbumTheme('mobileCols', ${n})" class="py-2 rounded-xl border text-xs font-semibold transition ${Number(t.mobileCols) === n ? 'text-white' : 'hover:bg-stone-500/10'}" style="${Number(t.mobileCols) === n ? 'background-color: var(--accent-color); border-color: var(--accent-color);' : 'background-color: var(--bg-color); border-color: var(--border-color);'}">
                             ${n} แถว
                           </button>
                         `).join('')}
@@ -3093,14 +3144,14 @@
             <!-- LIVE PREVIEW -->
             <div class="lg:col-span-5 min-w-0 sticky top-20">
               <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <span class="text-xs font-semibold text-stone-600 uppercase tracking-wider">ตัวอย่างหน้าแสดงผลจริง</span>
-                <div class="inline-flex rounded-full bg-stone-200/80 p-1 text-xs">
-                  <button onclick="ui.previewDevice='desktop'; render();" class="px-3 py-1 rounded-full font-medium transition ${ui.previewDevice === 'desktop' ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600'}">คอมพิวเตอร์ (${t.desktopCols || 3})</button>
-                  <button onclick="ui.previewDevice='mobile'; render();" class="px-3 py-1 rounded-full font-medium transition ${ui.previewDevice === 'mobile' ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600'}">มือถือ (${t.mobileCols || 2})</button>
+                <span class="text-xs font-semibold opacity-75 uppercase tracking-wider">ตัวอย่างหน้าแสดงผลจริง</span>
+                <div class="inline-flex rounded-full p-1 text-xs border" style="background-color: var(--surface-color); border-color: var(--border-color);">
+                  <button onclick="ui.previewDevice='desktop'; render();" class="px-3 py-1 rounded-full font-medium transition ${ui.previewDevice === 'desktop' ? 'text-white shadow-sm' : 'opacity-70'}" style="${ui.previewDevice === 'desktop' ? 'background-color: var(--accent-color);' : ''}">คอมพิวเตอร์ (${t.desktopCols || 3})</button>
+                  <button onclick="ui.previewDevice='mobile'; render();" class="px-3 py-1 rounded-full font-medium transition ${ui.previewDevice === 'mobile' ? 'text-white shadow-sm' : 'opacity-70'}" style="${ui.previewDevice === 'mobile' ? 'background-color: var(--accent-color);' : ''}">มือถือ (${t.mobileCols || 2})</button>
                 </div>
               </div>
 
-              <div class="mx-auto transition-all duration-300 rounded-[28px] border-4 border-stone-800 shadow-xl overflow-hidden ${ui.previewDevice === 'mobile' ? 'max-w-[340px]' : 'w-full'}" style="background-color: ${t.bgColor}; color: ${t.textColor};">
+              <div class="mx-auto transition-all duration-300 rounded-[28px] border-4 shadow-xl overflow-hidden ${ui.previewDevice === 'mobile' ? 'max-w-[340px]' : 'w-full'}" style="background-color: ${t.bgColor}; color: ${t.textColor}; border-color: var(--accent-color);">
                 <div class="relative h-44 overflow-hidden flex items-end p-4 text-white">
                   <img src="${escapeHtml(album.coverUrl)}" class="absolute inset-0 w-full h-full object-cover" />
                   <div class="absolute inset-0 bg-black/45"></div>
@@ -3120,7 +3171,7 @@
 
                   <div class="grid gap-1.5" style="grid-template-columns: repeat(${ui.previewDevice === 'mobile' ? (t.mobileCols || 2) : (t.desktopCols || 3)}, minmax(0, 1fr));">
                     ${album.photos.slice(0, 8).map(p => `
-                      <div class="aspect-[3/4] rounded-md overflow-hidden bg-stone-200">
+                      <div class="aspect-[3/4] rounded-md overflow-hidden bg-stone-800/20">
                         <img src="${escapeHtml(p.url)}" onerror="${p.fallbackUrl ? `this.onerror=null;this.src='${escapeHtml(p.fallbackUrl)}';` : ''}" class="w-full h-full object-cover" />
                       </div>
                     `).join('')}
@@ -3157,19 +3208,71 @@
     // ==========================================
     function renderMainAdminModal() {
       if (!ui.siteEditorOpen || !isMainAdmin()) return '';
-      const cfg = { ...DEFAULT_SITE_CONFIG, ...(state.siteConfig || {}) };
+      const cfg = getSiteConfig();
+      const isDark = cfg.surfaceMode === 'dark';
+
       return `
         <div onclick="if(event.target===this){ ui.siteEditorOpen=false; render(); }" class="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
           <div class="bg-white text-stone-900 rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div class="flex justify-between items-center mb-4">
               <div>
                 <span class="text-[11px] font-semibold uppercase tracking-wider text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded-full">Main Admin Only</span>
-                <h3 class="font-serif-display text-2xl font-semibold mt-1">แก้ไขหน้าเว็บหลัก (Landing & Pricing)</h3>
+                <h3 class="font-serif-display text-2xl font-semibold mt-1">แก้ไขหน้าเว็บหลัก (Landing, Theme & Footer)</h3>
               </div>
               <button onclick="ui.siteEditorOpen=false; render();" class="w-8 h-8 rounded-full hover:bg-stone-100 flex items-center justify-center">✕</button>
             </div>
 
-            <form onsubmit="saveSiteConfigFromForm(event)" class="space-y-3.5 text-sm">
+            <form onsubmit="saveSiteConfigFromForm(event)" class="space-y-4 text-sm">
+              <!-- โทนสว่าง & โทนมืด -->
+              <div class="p-4 rounded-2xl bg-stone-50 border border-stone-200 space-y-2.5">
+                <label class="block text-xs font-semibold text-stone-800">โทนแสงพื้นหลังของระบบ (Light / Dark Mode)</label>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <label class="cursor-pointer">
+                    <input type="radio" name="surfaceMode" value="light" ${!isDark ? 'checked' : ''} class="sr-only peer" />
+                    <div class="p-3 rounded-xl border text-center transition peer-checked:bg-stone-900 peer-checked:text-white peer-checked:border-stone-900 bg-white text-stone-700 border-stone-300 font-medium text-xs">
+                      ☀️ โทนสว่าง (Light)
+                    </div>
+                  </label>
+                  <label class="cursor-pointer">
+                    <input type="radio" name="surfaceMode" value="dark" ${isDark ? 'checked' : ''} class="sr-only peer" />
+                    <div class="p-3 rounded-xl border text-center transition peer-checked:bg-stone-900 peer-checked:text-white peer-checked:border-stone-900 bg-white text-stone-700 border-stone-300 font-medium text-xs">
+                      🌙 โทนมืด (Dark)
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <!-- ซ่อน/แสดงบล็อกแนะนำตัวผู้สร้างระบบ -->
+              <div class="flex items-center justify-between p-4 rounded-2xl bg-stone-50 border border-stone-200 gap-3">
+                <div>
+                  <div class="text-xs font-semibold text-stone-900">แสดงบล็อก "แนะนำตัวผู้สร้างระบบ & สตูดิโอ"</div>
+                  <p class="text-[11px] text-stone-500 mt-0.5">ปิดไว้เพื่อซ่อนข้อมูลแนะนำตัวผู้สร้างระบบออกจากหน้าแรก</p>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                  <input type="checkbox" name="showCreatorBio" ${cfg.showCreatorBio ? 'checked' : ''} class="sr-only peer">
+                  <div class="w-11 h-6 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-stone-900"></div>
+                </label>
+              </div>
+
+              <!-- แก้ไขข้อความ Powered by -->
+              <div class="p-4 rounded-2xl bg-stone-50 border border-stone-200 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <label for="admin-powered-by-input" class="text-xs font-semibold text-stone-900">ข้อความเครดิตท้ายหน้า (Powered by)</label>
+                  <label class="inline-flex items-center gap-1.5 text-xs text-stone-700 cursor-pointer">
+                    <input type="checkbox" name="showPoweredBy" ${cfg.showPoweredBy !== false ? 'checked' : ''} class="rounded border-stone-300 text-stone-900" />
+                    <span>แสดงข้อความ</span>
+                  </label>
+                </div>
+                <input id="admin-powered-by-input" name="poweredByText" type="text" value="${escapeHtml(cfg.poweredByText || 'Powered by FrameFlow')}" placeholder="เช่น Powered by FrameFlow" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 bg-white text-sm" />
+                <div class="flex flex-wrap gap-1.5 pt-0.5">
+                  ${['FrameFlow', 'BIG BOOM STUDIO', 'Blissy Wedding', 'Sincerely Wedding'].map(brand => `
+                    <button type="button" onclick="const inp=document.getElementById('admin-powered-by-input'); if(inp){ inp.value='Powered by ${brand}'; inp.focus(); }" class="px-2.5 py-1 rounded-full bg-white border border-stone-300 text-[11px] text-stone-700 hover:bg-stone-100">
+                      + Powered by ${brand}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+
               <div>
                 <label class="block text-xs font-semibold text-stone-700 mb-1">ป้ายหัวข้อด้านบน (Badge)</label>
                 <input name="heroBadge" type="text" value="${escapeHtml(cfg.heroBadge)}" class="w-full px-3.5 py-2 rounded-xl border border-stone-300" />
@@ -3189,7 +3292,7 @@
                 <textarea name="heroSubtitle" rows="3" class="w-full px-3.5 py-2 rounded-xl border border-stone-300">${escapeHtml(cfg.heroSubtitle)}</textarea>
               </div>
               <div>
-                <label class="block text-xs font-semibold text-stone-700 mb-1">หัวข้อส่วนแนะนำตัว</label>
+                <label class="block text-xs font-semibold text-stone-700 mb-1">หัวข้อส่วนแนะนำตัว (เมื่อเปิดใช้งาน)</label>
                 <input name="aboutHeading" type="text" value="${escapeHtml(cfg.aboutHeading)}" class="w-full px-3.5 py-2 rounded-xl border border-stone-300" />
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -3270,7 +3373,7 @@
                 ${ui.authTab === 'register' ? `
                   <div>
                     <label class="block text-xs font-medium text-stone-700 mb-1">ชื่อแบรนด์ / สตูดิโอของคุณ</label>
-                    <input name="studioName" type="text" required placeholder="เช่น BIG BOOM STUDIO" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+                    <input name="studioName" type="text" required placeholder="เช่น FrameFlow" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
                   </div>
                 ` : ''}
                 <div>
@@ -3322,7 +3425,7 @@
               <form onsubmit="completeGoogleOnboarding(event)" class="space-y-4">
                 <div>
                   <label class="block text-xs font-semibold text-stone-700 mb-1">ชื่อแบรนด์ / สตูดิโอ</label>
-                  <input name="studioName" type="text" required placeholder="เช่น Sincerely Wedding" class="w-full px-4 py-2.5 rounded-xl border border-stone-300 text-sm" autofocus />
+                  <input name="studioName" type="text" required placeholder="เช่น FrameFlow" class="w-full px-4 py-2.5 rounded-xl border border-stone-300 text-sm" autofocus />
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-stone-700 mb-1">สีประจำแบรนด์</label>
@@ -3340,7 +3443,7 @@
           <div onclick="if(event.target===this){ ui.brandModalOpen=false; render(); }" class="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
             <div class="bg-white text-stone-900 rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl max-h-[90vh] overflow-y-auto">
               <div class="flex justify-between items-center mb-4">
-                <h3 class="font-serif-display text-2xl font-semibold">ตั้งค่าแบรนด์ & แนะนำตัว</h3>
+                <h3 class="font-serif-display text-2xl font-semibold">ตั้งค่าแบรนด์</h3>
                 <button onclick="ui.brandModalOpen=false; render();" class="w-8 h-8 rounded-full hover:bg-stone-100 flex items-center justify-center">✕</button>
               </div>
               <form onsubmit="saveBrandSettings(event)" class="space-y-3">
@@ -3349,8 +3452,8 @@
                   <input name="name" type="text" required value="${escapeHtml(studio.name)}" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm" />
                 </div>
                 <div>
-                  <label class="block text-xs font-semibold text-stone-700 mb-1">ข้อความแนะนำตัว (แสดงในส่วนแนะนำตัว)</label>
-                  <textarea name="bio" rows="3" placeholder="แนะนำตัว ประสบการณ์ถ่ายภาพ และสไตล์การทำงานของคุณ..." class="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm">${escapeHtml(studio.bio || '')}</textarea>
+                  <label class="block text-xs font-semibold text-stone-700 mb-1">ข้อความแนะนำตัว (แสดงเมื่อเปิดใช้งานในหน้าแอดมินหลัก)</label>
+                  <textarea name="bio" rows="3" placeholder="ข้อความแนะนำตัว..." class="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm">${escapeHtml(studio.bio || '')}</textarea>
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-stone-700 mb-1">ชื่อแท็บเบราว์เซอร์ (เว้นว่าง = เปลี่ยนอัตโนมัติตามชื่อสตูดิโอ)</label>
